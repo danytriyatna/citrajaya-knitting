@@ -1468,10 +1468,24 @@ class ItemTransfer extends BaseController
 
     public function print_excel_lists($from_date, $to_date){
 
-        $fileName = "Monitoring Item Transfer-List.xlsx";
-
         $id = $this->request->getGet('data_id');
         $id_perusahaan = $this->request->getGet('id_perusahaan');
+
+        $nama_perusahaan = "Semua Perusahaan";
+        if (!empty($id_perusahaan) && $id_perusahaan !== 'all') {
+            if ($id_perusahaan == 2) {
+                $nama_perusahaan = "Citra Knitt";
+            } elseif ($id_perusahaan == 1) {
+                $nama_perusahaan = "PT Citra Jaya Knitting";
+            } else {
+                $corpRow = $this->mPerusahaan->getData($id_perusahaan);
+                if (!empty($corpRow) && !empty($corpRow->nama_perusahaan)) {
+                    $nama_perusahaan = $corpRow->nama_perusahaan;
+                }
+            }
+        }
+
+        $fileName = "Monitoring Item Transfer - " . $nama_perusahaan . ".xlsx";
 
         $tanggal_sql_from = date('Y-m-d', strtotime(str_replace('/', '-', $from_date)));
         $tanggal_sql_to = date('Y-m-d', strtotime(str_replace('/', '-', $to_date)));
@@ -1482,12 +1496,25 @@ class ItemTransfer extends BaseController
 
         $gets = $sheets->getActiveSheet();
         $title = formatTanggalIndonesia(date('Y-m-d', strtotime(str_replace('/', '-', $tanggal_sql_from))))." - ".formatTanggalIndonesia(date('Y-m-d', strtotime(str_replace('/', '-', $tanggal_sql_to))));
-        $gets->getStyle('A2')->getFont()->setName('Arial Narrow')->setSize('12')->setBold(true);
         $sheets->setActiveSheetIndex(0)->setTitle('Barang Jadi');
 
-        $sheets->setActiveSheetIndex(0)
-               ->setCellValue('A2', 'Rekapitulasi Transfer Barang Jadi '. $title)
+        // Header Informasi Dokumen Sheet 1
+        $sheets->getActiveSheet()->mergeCells('A1:O1');
+        $sheets->getActiveSheet()->setCellValue('A1', 'REKAPITULASI MONITORING TRANSFER BARANG JADI');
+        $sheets->getActiveSheet()->getStyle('A1')->getFont()->setName('Arial Narrow')->setSize(13)->setBold(true);
+        $sheets->getActiveSheet()->getStyle('A1')->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
+        $sheets->getActiveSheet()->mergeCells('A2:O2');
+        $sheets->getActiveSheet()->setCellValue('A2', 'PERUSAHAAN : ' . strtoupper($nama_perusahaan));
+        $sheets->getActiveSheet()->getStyle('A2')->getFont()->setName('Arial Narrow')->setSize(11)->setBold(true);
+        $sheets->getActiveSheet()->getStyle('A2')->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+
+        $sheets->getActiveSheet()->mergeCells('A3:O3');
+        $sheets->getActiveSheet()->setCellValue('A3', 'PERIODE : ' . $title);
+        $sheets->getActiveSheet()->getStyle('A3')->getFont()->setName('Arial Narrow')->setSize(10)->setBold(true);
+        $sheets->getActiveSheet()->getStyle('A3')->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+
+        $sheets->setActiveSheetIndex(0)
                ->setCellValue('A4', 'KODE SO/SAMPLE')
                ->setCellValue('B4', 'TGL SO/SAMPLE')
                ->setCellValue('C4', 'TIPE')
@@ -1628,11 +1655,6 @@ class ItemTransfer extends BaseController
         $sheets->getActiveSheet()->freezePane('D5');
         $gets->getStyle('A:O')->getAlignment()->setWrapText(true);
         $gets->getStyle('A4:O4')->applyFromArray($styleArray_header);
-        $sheets->getActiveSheet()->mergeCells('A2:O2');
-
-        $sheets->getActiveSheet()->getStyle('A2')
-                ->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)
-                ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER)->setWrapText(true);
         
         $gets->getColumnDimension('A')->setWidth(16);
         $gets->getColumnDimension('B')->setWidth(20);
@@ -1741,8 +1763,21 @@ class ItemTransfer extends BaseController
         $sheetBaku = $sheets->setActiveSheetIndex(1);
         $sheetBaku->setTitle('Bahan Baku');
 
-        $sheetBaku->getStyle('A2')->getFont()->setName('Arial Narrow')->setSize('12')->setBold(true);
-        $sheetBaku->setCellValue('A2', 'Rekapitulasi Transfer Bahan Baku ' . $title);
+        // Header Informasi Dokumen Sheet 2
+        $sheetBaku->mergeCells('A1:O1');
+        $sheetBaku->setCellValue('A1', 'REKAPITULASI MONITORING TRANSFER BAHAN BAKU');
+        $sheetBaku->getStyle('A1')->getFont()->setName('Arial Narrow')->setSize(13)->setBold(true);
+        $sheetBaku->getStyle('A1')->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+
+        $sheetBaku->mergeCells('A2:O2');
+        $sheetBaku->setCellValue('A2', 'PERUSAHAAN : ' . strtoupper($nama_perusahaan));
+        $sheetBaku->getStyle('A2')->getFont()->setName('Arial Narrow')->setSize(11)->setBold(true);
+        $sheetBaku->getStyle('A2')->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+
+        $sheetBaku->mergeCells('A3:O3');
+        $sheetBaku->setCellValue('A3', 'PERIODE : ' . $title);
+        $sheetBaku->getStyle('A3')->getFont()->setName('Arial Narrow')->setSize(10)->setBold(true);
+        $sheetBaku->getStyle('A3')->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
         $sheetBaku->setCellValue('A4', 'KODE SO/SAMPLE')
             ->setCellValue('B4', 'TGL SO/SAMPLE')
@@ -1763,11 +1798,6 @@ class ItemTransfer extends BaseController
         $sheetBaku->freezePane('D5');
         $sheetBaku->getStyle('A:O')->getAlignment()->setWrapText(true);
         $sheetBaku->getStyle('A4:O4')->applyFromArray($styleArray_header);
-        $sheetBaku->mergeCells('A2:O2');
-
-        $sheetBaku->getStyle('A2')
-            ->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)
-            ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER)->setWrapText(true);
 
         $sheetBaku->getColumnDimension('A')->setWidth(16);
         $sheetBaku->getColumnDimension('B')->setWidth(20);

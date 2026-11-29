@@ -660,12 +660,9 @@
               <div class="col-sm-2">
                 <select id="filter_perusahaan" name="filter_perusahaan"
                   class="form-select select2" data-placeholder="-- Pilih Perusahaan --">
-                  <?php if ($superadmin == true) : ?>
-                    <option value="all" selected>Semua Perusahaan</option>
-                  <?php endif; ?>
+                  <option value="all" selected>Semua Perusahaan</option>
                   <?php foreach ($perusahaan as $item) : ?>
-                    <option <?= $superadmin == false ? 'disabled' : '' ?> <?= $user_perusahaan == $item->id ? 'selected' : '' ?>
-                      value="<?= $item->id ?>">
+                    <option value="<?= $item->id ?>">
                       <?= $item->nama_perusahaan ?>
                     </option>
                   <?php endforeach; ?>

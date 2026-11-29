@@ -110,7 +110,7 @@ class ItemTransfer extends BaseController
 
     $results = $this->mRef->getData(null, $start, $limit, $order, $filters, $params);
     $totalfiltered = $this->mRef->getDataCnt($filters, $params);
-    $totaldata = $this->mRef->getDataCnt(null, $params);
+    $totaldata = !empty($filters) ? $this->mRef->getDataCnt(null, $params) : $totalfiltered;
     $maxpage = ceil($totalfiltered / $limit);
 
     $build_array = array(
@@ -229,7 +229,7 @@ class ItemTransfer extends BaseController
     
     $results = $this->mRef->getData(null, $start, $limit, $order, $filters, $params);
     $totalfiltered = $this->mRef->getDataCnt($filters, $params);
-    $totaldata = $this->mRef->getDataCnt(null, $params);
+    $totaldata = !empty($filters) ? $this->mRef->getDataCnt(null, $params) : $totalfiltered;
     $maxpage = ceil($totalfiltered / $limit);
 
     $build_array = array(

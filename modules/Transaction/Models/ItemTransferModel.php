@@ -303,41 +303,54 @@ class ItemTransferModel extends \App\Models\PrModel
                 SELECT 1 FROM trans_barang_trf_so_det d0
                 WHERE d0.id_header = uk.id
             )
-            OR EXISTS (
-                SELECT 1
+            OR uk.id IN (
+                SELECT DISTINCT d.id_header
                 FROM trans_barang_trf_so_det d
-                WHERE d.id_header = uk.id
-                  AND (
-                      (
-                          SELECT COALESCE(SUM(CASE WHEN tbtsd.is_reject = 0 OR tbtsd.is_reject IS NULL THEN tbtsd.qty ELSE 0 END), 0)
-                          FROM trans_barang_trf_so_det tbtsd
-                          JOIN trans_barang_trf_header tbth ON tbth.id = tbtsd.id_header
-                          LEFT JOIN ref_gudang rg_tujuan ON rg_tujuan.id = tbth.id_gudang_tujuan
-                          WHERE tbth.status = 1
-                            AND tbth.active = 1
-                            AND COALESCE(tbth.id_cmt, rg_tujuan.id_cmt, 0) = COALESCE(uk.id_cmt, bbx.id_cmt, 0)
-                            AND COALESCE(tbth.id_proses, 0) = COALESCE(uk.id_proses, 0)
-                            AND tbtsd.kode_sales_order = d.kode_sales_order
-                            AND COALESCE(tbtsd.color, '-') = COALESCE(d.color, '-')
-                            AND COALESCE(tbtsd.kode_ukuran, '-') = COALESCE(d.kode_ukuran, '-')
-                            {$trfCorpCond}
-                      )
-                      -
-                      (
-                          SELECT COALESCE(SUM(tbmp.qty), 0)
-                          FROM trans_barang_masuk_produksi tbmp
-                          JOIN trans_barang_header tbh ON tbh.id = tbmp.id_header
-                          WHERE tbh.status = 1
-                            AND tbh.active = 1
-                            AND LEFT(tbh.kode_transaksi, 3) = 'BTM'
-                            AND COALESCE(tbh.id_cmt, 0) = COALESCE(uk.id_cmt, bbx.id_cmt, 0)
-                            AND COALESCE(tbh.id_proses, 0) = COALESCE(uk.id_proses, 0)
-                            AND tbmp.kode_sales_order = d.kode_sales_order
-                            AND COALESCE(tbmp.color, '-') = COALESCE(d.color, '-')
-                            AND COALESCE(tbmp.kode_ukuran, '-') = COALESCE(d.kode_ukuran, '-')
-                            {$btmCorpCond}
-                      )
-                  ) > 0
+                JOIN trans_barang_trf_header h ON h.id = d.id_header
+                LEFT JOIN ref_gudang g_tuj ON g_tuj.id = h.id_gudang_tujuan
+                JOIN (
+                    SELECT
+                        COALESCE(tbth.id_cmt, rg_tujuan.id_cmt, 0) AS id_cmt,
+                        COALESCE(tbth.id_proses, 0) AS id_proses,
+                        tbtsd.kode_sales_order,
+                        COALESCE(tbtsd.color, '-') AS color,
+                        COALESCE(tbtsd.kode_ukuran, '-') AS kode_ukuran,
+                        SUM(CASE WHEN tbtsd.is_reject = 0 OR tbtsd.is_reject IS NULL THEN tbtsd.qty ELSE 0 END) AS qty_trf
+                    FROM trans_barang_trf_so_det tbtsd
+                    JOIN trans_barang_trf_header tbth ON tbth.id = tbtsd.id_header
+                    LEFT JOIN ref_gudang rg_tujuan ON rg_tujuan.id = tbth.id_gudang_tujuan
+                    WHERE tbth.status = 1
+                      AND tbth.active = 1
+                      {$trfCorpCond}
+                    GROUP BY 1, 2, 3, 4, 5
+                ) t ON t.id_cmt = COALESCE(h.id_cmt, g_tuj.id_cmt, 0)
+                   AND t.id_proses = COALESCE(h.id_proses, 0)
+                   AND t.kode_sales_order = d.kode_sales_order
+                   AND t.color = COALESCE(d.color, '-')
+                   AND t.kode_ukuran = COALESCE(d.kode_ukuran, '-')
+                LEFT JOIN (
+                    SELECT
+                        COALESCE(tbh.id_cmt, 0) AS id_cmt,
+                        COALESCE(tbh.id_proses, 0) AS id_proses,
+                        tbmp.kode_sales_order,
+                        COALESCE(tbmp.color, '-') AS color,
+                        COALESCE(tbmp.kode_ukuran, '-') AS kode_ukuran,
+                        SUM(tbmp.qty) AS qty_btm
+                    FROM trans_barang_masuk_produksi tbmp
+                    JOIN trans_barang_header tbh ON tbh.id = tbmp.id_header
+                    WHERE tbh.status = 1
+                      AND tbh.active = 1
+                      AND LEFT(tbh.kode_transaksi, 3) = 'BTM'
+                      {$btmCorpCond}
+                    GROUP BY 1, 2, 3, 4, 5
+                ) b ON b.id_cmt = t.id_cmt
+                   AND b.id_proses = t.id_proses
+                   AND b.kode_sales_order = t.kode_sales_order
+                   AND b.color = t.color
+                   AND b.kode_ukuran = t.kode_ukuran
+                WHERE h.status = 1
+                  AND h.active = 1
+                  AND (t.qty_trf - COALESCE(b.qty_btm, 0)) > 0
             )
         )";
 

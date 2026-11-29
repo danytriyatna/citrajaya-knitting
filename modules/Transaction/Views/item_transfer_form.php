@@ -219,8 +219,8 @@
                   <!-- <button type="button" class="btn btn-sm btn-info d-none" id="btn-view"> <i class="fa fa-eye"></i></button> -->
                    <div class="input-group my-2">
                       <span class="input-group-text" id="basic-addon1"><i class="fa fa-qrcode"></i></span>
-                      <input type="text" class="form-control bg-info bg-opacity-25 ui-autocomplete-input" placeholder="Scan" aria-label="Scan" aria-describedby="basic-addon1" id="text_barcode" autocomplete="on">
-                      <button type="button" class="btn btn-info text-white" id="btn-view"><i class="fa fa-plus"></i></button> 
+                      <input type="text" class="form-control bg-info bg-opacity-25" placeholder="Scan Barcode Barang Jadi" aria-label="Scan" aria-describedby="basic-addon1" id="text_barcode" data-can-manual="<?= !empty($role_id) && ($role_id == 1 || $role_id == 2) ? '1' : '0' ?>" autocomplete="off">
+                      <button <?= !empty($role_id) && ($role_id == 1 || $role_id == 2) ? null : 'hidden' ?> type="button" class="btn btn-info text-white" id="btn-view" title="Pilih Manual SO (Superadmin / Admin Aplikasi)"><i class="fa fa-plus"></i></button> 
                     </div>
                 </div>
               </div>

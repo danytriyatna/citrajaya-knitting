@@ -116,8 +116,29 @@ class ItemTransferModel extends \App\Models\PrModel
                 $builder->groupEnd();
             }
 
+            if (!empty($params['id_perusahaan_tujuan'])) {
+                $tujuanCorpId = (int)$params['id_perusahaan_tujuan'];
+                $builder->groupStart();
+                if ($tujuanCorpId === 1) {
+                    $builder->where('bbx.id_perusahaan', 1);
+                    $builder->orGroupStart()
+                        ->where('uk.id_gudang_tujuan IS NOT NULL', null, false)
+                        ->where('bbx.id_perusahaan IS NULL', null, false)
+                    ->groupEnd();
+                } elseif ($tujuanCorpId === 2) {
+                    $builder->where('bbx.id_perusahaan', 2);
+                } else {
+                    $builder->where('bbx.id_perusahaan', $tujuanCorpId);
+                }
+                $builder->groupEnd();
+            }
+
             if (!empty($params['id_gudang_tujuan'])) {
                 $builder->where('uk.id_gudang_tujuan', $params['id_gudang_tujuan']);
+            }
+
+            if (!empty($params['only_open_so'])) {
+                $this->applyOpenSoFilter($builder, $params['id_perusahaan_tujuan'] ?? null);
             }
 
             if (!empty($order)) {
@@ -223,13 +244,104 @@ class ItemTransferModel extends \App\Models\PrModel
             $builder->groupEnd();
         }
 
+        if (!empty($params['id_perusahaan_tujuan'])) {
+            $tujuanCorpId = (int)$params['id_perusahaan_tujuan'];
+            $builder->groupStart();
+            if ($tujuanCorpId === 1) {
+                $builder->where('bbx.id_perusahaan', 1);
+                $builder->orGroupStart()
+                    ->where('uk.id_gudang_tujuan IS NOT NULL', null, false)
+                    ->where('bbx.id_perusahaan IS NULL', null, false)
+                ->groupEnd();
+            } elseif ($tujuanCorpId === 2) {
+                $builder->where('bbx.id_perusahaan', 2);
+            } else {
+                $builder->where('bbx.id_perusahaan', $tujuanCorpId);
+            }
+            $builder->groupEnd();
+        }
+
         if (!empty($params['id_gudang_tujuan'])) {
             $builder->where('uk.id_gudang_tujuan', $params['id_gudang_tujuan']);
+        }
+
+        if (!empty($params['only_open_so'])) {
+            $this->applyOpenSoFilter($builder, $params['id_perusahaan_tujuan'] ?? null);
         }
 
         $this->_data = $builder->get()->getRow()->_cnt;
 
         return $this->_data;
+    }
+
+    /**
+     * Filter dokumen transfer agar hanya menampilkan yang item SO-nya masih
+     * memiliki sisa belum diterima di BTM (akumulasi per CMT + Proses + SO + Warna + Ukuran).
+     * Transfer non-SO (tanpa detail SO) tetap ditampilkan.
+     */
+    private function applyOpenSoFilter($builder, $idPerusahaanTujuan = null)
+    {
+        $trfCorpCond = '';
+        $btmCorpCond = '';
+
+        if (!empty($idPerusahaanTujuan)) {
+            $corpId = (int)$idPerusahaanTujuan;
+            if ($corpId === 1) {
+                $trfCorpCond = "AND (rg_tujuan.id_perusahaan = 1 OR (tbth.id_gudang_tujuan IS NOT NULL AND rg_tujuan.id_perusahaan IS NULL))";
+                $btmCorpCond = "AND (tbh.id_perusahaan = 1 OR tbh.id_perusahaan IS NULL) AND LEFT(tbh.kode_transaksi, 4) != 'BTMC'";
+            } elseif ($corpId === 2) {
+                $trfCorpCond = "AND rg_tujuan.id_perusahaan = 2";
+                $btmCorpCond = "AND (tbh.id_perusahaan = 2 OR LEFT(tbh.kode_transaksi, 4) = 'BTMC')";
+            } else {
+                $trfCorpCond = "AND rg_tujuan.id_perusahaan = {$corpId}";
+                $btmCorpCond = "AND tbh.id_perusahaan = {$corpId}";
+            }
+        }
+
+        $sqlCond = "(
+            NOT EXISTS (
+                SELECT 1 FROM trans_barang_trf_so_det d0
+                WHERE d0.id_header = uk.id
+            )
+            OR EXISTS (
+                SELECT 1
+                FROM trans_barang_trf_so_det d
+                WHERE d.id_header = uk.id
+                  AND (
+                      (
+                          SELECT COALESCE(SUM(CASE WHEN tbtsd.is_reject = 0 OR tbtsd.is_reject IS NULL THEN tbtsd.qty ELSE 0 END), 0)
+                          FROM trans_barang_trf_so_det tbtsd
+                          JOIN trans_barang_trf_header tbth ON tbth.id = tbtsd.id_header
+                          LEFT JOIN ref_gudang rg_tujuan ON rg_tujuan.id = tbth.id_gudang_tujuan
+                          WHERE tbth.status = 1
+                            AND tbth.active = 1
+                            AND COALESCE(tbth.id_cmt, rg_tujuan.id_cmt, 0) = COALESCE(uk.id_cmt, bbx.id_cmt, 0)
+                            AND COALESCE(tbth.id_proses, 0) = COALESCE(uk.id_proses, 0)
+                            AND tbtsd.kode_sales_order = d.kode_sales_order
+                            AND COALESCE(tbtsd.color, '-') = COALESCE(d.color, '-')
+                            AND COALESCE(tbtsd.kode_ukuran, '-') = COALESCE(d.kode_ukuran, '-')
+                            {$trfCorpCond}
+                      )
+                      -
+                      (
+                          SELECT COALESCE(SUM(tbmp.qty), 0)
+                          FROM trans_barang_masuk_produksi tbmp
+                          JOIN trans_barang_header tbh ON tbh.id = tbmp.id_header
+                          WHERE tbh.status = 1
+                            AND tbh.active = 1
+                            AND LEFT(tbh.kode_transaksi, 3) = 'BTM'
+                            AND COALESCE(tbh.id_cmt, 0) = COALESCE(uk.id_cmt, bbx.id_cmt, 0)
+                            AND COALESCE(tbh.id_proses, 0) = COALESCE(uk.id_proses, 0)
+                            AND tbmp.kode_sales_order = d.kode_sales_order
+                            AND COALESCE(tbmp.color, '-') = COALESCE(d.color, '-')
+                            AND COALESCE(tbmp.kode_ukuran, '-') = COALESCE(d.kode_ukuran, '-')
+                            {$btmCorpCond}
+                      )
+                  ) > 0
+            )
+        )";
+
+        $builder->where($sqlCond, null, false);
     }
 
     function getDataSO($id = null, $offset = null, $limit = null, $order = null, $filters = null, $params = null)
@@ -308,6 +420,7 @@ class ItemTransferModel extends \App\Models\PrModel
                 $builder->groupEnd();
             }
             $builder->where('tu.qty IS NOT NULL');
+            $builder->where('tu.qty >', 0);
             // Filter per item
             if (!empty($params['kode_transaksi'])) {
                 $builder->where('tu.kode_transaksi', $params['kode_transaksi']);
@@ -392,7 +505,8 @@ class ItemTransferModel extends \App\Models\PrModel
             if (!empty($order)) {
                 $builder->orderBy($order[0]['field'], $order[0]['dir'], TRUE);
             } else {
-                $builder->orderBy('tu.tgl_transaksi');
+                $builder->orderBy('tu.qty', 'DESC');
+                $builder->orderBy('tu.tgl_transaksi', 'DESC');
             }
             
             if (empty($offset)) $offset = 0;
@@ -1289,6 +1403,25 @@ class ItemTransferModel extends \App\Models\PrModel
             }
             if ((int) $header->status !== 1) {
                 throw new \Exception("Dokumen ini belum di-Approve, tidak bisa dibatalkan.");
+            }
+
+            // Validasi BTM: Transfer tidak boleh di-cancel approve jika sudah ada BTM aktif (Draft atau Approved)
+            $activeBtm = $this->db->table('trans_barang_header')
+                ->select('kode_transaksi, status')
+                ->groupStart()
+                    ->where('no_ref_trf', $header->kode_transaksi)
+                    ->orWhere('id_ref_trf', $id)
+                ->groupEnd()
+                ->whereIn('status', [0, 1])
+                ->where('COALESCE(active, 1) = 1')
+                ->get()->getResult();
+
+            if (!empty($activeBtm)) {
+                $btmCodes = implode(', ', array_map(function($b) {
+                    $stText = ((int)$b->status === 1) ? 'Approved' : 'Draft';
+                    return "{$b->kode_transaksi} ({$stText})";
+                }, $activeBtm));
+                throw new \Exception("Transfer ini tidak dapat di-Batalkan Approve karena sudah memiliki dokumen Barang Masuk (BTM): {$btmCodes}. Silakan batalkan (Cancel) dokumen BTM tersebut terlebih dahulu.");
             }
 
             // 1) & 2) Balikkan trans_lots + samakan snapshot trans_barang_balances

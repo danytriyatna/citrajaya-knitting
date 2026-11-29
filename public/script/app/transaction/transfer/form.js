@@ -2115,8 +2115,10 @@ function simpanData(status, isPrint = false, forceContinue = 0) {
 }
 
 
-// fungsi barcode dan autocomplete 
-$("#text_barcode").autocomplete({
+// fungsi barcode dan autocomplete (Hanya untuk Superadmin & Admin Aplikasi)
+let canManualTrf = $("#text_barcode").data("can-manual");
+if (canManualTrf == "1" || canManualTrf === 1) {
+    $("#text_barcode").autocomplete({
 
     source: function (request, response) {
         if (selectProses.val() == null) {
@@ -2166,7 +2168,8 @@ $("#text_barcode").autocomplete({
         $(this).removeClass("ui-corner-top").addClass("ui-corner-all");
         $("#text_barcode").val("");
     }
-});
+    });
+}
 
 
 

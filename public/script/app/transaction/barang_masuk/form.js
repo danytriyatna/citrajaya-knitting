@@ -43,6 +43,7 @@ let btnAdd = $('#btn-add');
 let btnSimpan = $('#btn-simpan');
 let btnApprove = $('#btn-approve');
 let btnCancelApprove = $('#btn-cancel-approve');
+let btnCancelDraft = $('#btn-cancel-draft');
 let btnSimpanDetail = $('#btn-simpan-det');
 let btnView = $('#ic_ref_transfer');
 let inpNoRefTrf = $('#no_ref_transfer');
@@ -168,15 +169,28 @@ inpNoRefTrf.on('input change', function () {
 const statusVal = inpStatus.val();
 const isApproved = (statusVal == 1 || statusVal == "1");
 
-if (!isApproved) {
+let isCanceled = inpStatus.val() == 2 || inpStatus.val() == "2";
+if (isCanceled) {
+    btnAdd.hide();
+    btnSimpan.hide();
+    btnApprove.hide();
+    btnCancelApprove.hide();
+    btnCancelDraft.hide();
+} else if (!isApproved) {
     btnAdd.show();
     btnSimpan.show();
     btnApprove.show();
     btnCancelApprove.hide();
+    if (inpIdHeader.val() && inpIdHeader.val().length > 0) {
+        btnCancelDraft.show();
+    } else {
+        btnCancelDraft.hide();
+    }
 } else {
     btnAdd.hide();
     btnSimpan.hide();
     btnApprove.hide();
+    btnCancelDraft.hide();
     
     const roleId = parseInt(inpRole.val());
     const isAllowedCancelRole = [1, 2, 4, 5].includes(roleId);
@@ -457,7 +471,11 @@ let dtListSO = new Tabulator("#dt-list-sample", {
         params.length = params.size;
         params.isApprove = true;
         params.kategori = selectKategori.val();
-        params.id_perusahaan = selectPerusahaan.val();
+        let idPrsh = selectPerusahaan.val();
+        if (!idPrsh) {
+            idPrsh = selectGudang.find('option:selected').attr('data-perusahaan');
+        }
+        params.id_perusahaan = idPrsh;
         params.id_gudang = selectGudang.val();
     },
     ajaxResponse: function (url, params, response) {
@@ -2023,8 +2041,10 @@ function simpanData(status) {
 
 }
 
-// fungsi barcode dan autocomplete 
-$("#text_barcode").autocomplete({
+// fungsi barcode dan autocomplete (Hanya untuk Superadmin & Admin Aplikasi)
+let canManualBtm = $("#text_barcode").data("can-manual");
+if (canManualBtm == "1" || canManualBtm === 1) {
+    $("#text_barcode").autocomplete({
     source: function (request, response) {
 
         // dtListProduksiRef.setData(refData);
@@ -2087,7 +2107,8 @@ $("#text_barcode").autocomplete({
         $(this).removeClass("ui-corner-top").addClass("ui-corner-all");
         $("#text_barcode").val("");
     }
-});
+    });
+}
 
 $("#select_perusahaan").on("change", function () {
     let id_perusahaan = $(this).val();
@@ -2858,4 +2879,55 @@ $(document).on('click', '#btn-read-scale, #btn-read-scale-prod', function () {
             });
         }
     }
+});
+
+// Handler Cancel Draft Transaksi Barang Masuk (status = 2)
+btnCancelDraft.on("click", function (e) {
+    e.preventDefault();
+    if (!inpIdHeader.val()) return;
+
+    Swal.fire({
+        title: 'Cancel Transaksi Barang Masuk?',
+        text: 'Dokumen draft ini akan diubah statusnya menjadi Canceled.',
+        icon: 'warning',
+        confirmButtonText: 'Ya, Cancel Transaksi',
+        confirmButtonColor: '#dc3545',
+        showCancelButton: true,
+        cancelButtonText: 'Batal',
+        cancelButtonColor: '#6C757D'
+    }).then((result) => {
+        if (!result.isConfirmed) return;
+
+        $(".preloader").css("opacity", "0.7").show();
+        $.ajax({
+            type: 'POST',
+            url: '/trans/incoming-goods/cancel',
+            data: { id: inpIdHeader.val() },
+            dataType: "json",
+            success: function (response) {
+                $(".preloader").hide().css("opacity", "1");
+                if (response.status) {
+                    Swal.fire({
+                        title: 'Berhasil!',
+                        text: response.message,
+                        icon: 'success',
+                        confirmButtonText: 'OK'
+                    }).then(() => {
+                        window.location.href = '/trans/incoming-goods';
+                    });
+                } else {
+                    Swal.fire({
+                        title: 'Gagal!',
+                        text: response.message,
+                        icon: 'error'
+                    });
+                }
+            },
+            error: function (e) {
+                $(".preloader").hide().css("opacity", "1");
+                let msg = (e.responseJSON && e.responseJSON.message) ? e.responseJSON.message : "Terjadi kesalahan server.";
+                Swal.fire({ title: 'Error', text: msg, icon: 'error' });
+            }
+        });
+    });
 });

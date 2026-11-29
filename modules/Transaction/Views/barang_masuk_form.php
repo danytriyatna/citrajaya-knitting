@@ -236,7 +236,11 @@
 
   <div class="row page-titles">
     <div class="col-md-5 align-self-center">
-      <h4 class="text-themecolor"><?= $titlehead ?></h4>
+      <h4 class="text-themecolor"><?= $titlehead ?>
+      <?php if (isset($resData->status) && (int)$resData->status === 2) : ?>
+        <span class="badge bg-danger fs-6 ms-2"><i class="fa fa-ban me-1"></i> CANCELED</span>
+      <?php endif; ?>
+    </h4>
     </div>
     <div class="col-md-7 align-self-center text-right">
       <div class="d-flex justify-content-end align-items-center">
@@ -480,8 +484,8 @@
             <div class="col-md-12 mb-2">
               <div class="input-group my-2">
                 <span class="input-group-text" id="basic-addon1"><i class="fa fa-qrcode"></i></span>
-                <input type="text" class="form-control bg-info bg-opacity-25 ui-autocomplete-input" placeholder="Scan" aria-label="Scan" aria-describedby="basic-addon1" id="text_barcode" autocomplete="on">
-                <button <?=  !empty($role_id) && ($role_id == 1 || $role_id == 2) ? null : 'hidden' ?> type="button" class="btn btn-info text-white" id="btn-ref-po"><i class="fa fa-plus"></i></button> 
+                <input type="text" class="form-control bg-info bg-opacity-25" placeholder="Scan Barcode Barang Jadi" aria-label="Scan" aria-describedby="basic-addon1" id="text_barcode" data-can-manual="<?= !empty($role_id) && ($role_id == 1 || $role_id == 2) ? '1' : '0' ?>" autocomplete="off">
+                <button <?=  !empty($role_id) && ($role_id == 1 || $role_id == 2) ? null : 'hidden' ?> type="button" class="btn btn-info text-white" id="btn-ref-po" title="Tambah Detail Manual (Superadmin / Admin Aplikasi)"><i class="fa fa-plus"></i></button> 
                 <button type="button" class="btn btn-primary" id="btn-read-scale-prod" title="Ambil Berat dari Timbangan Serial (COM Port)">
                   <i class="fa fa-balance-scale"></i> ⚖️ Timbangan
                 </button>
@@ -521,6 +525,7 @@
 
                   <button type="button" class="m-s-5 btn btn-info" id="btn-approve"> <i class="fa fa-paper-plane"></i> Approval</button>
                   <button <?= !empty($role_id) && ($role_id == 1 || $role_id == 2 || $role_id == 4 || $role_id == 5) ? null : 'hidden' ?> type="button" class="m-s-5 btn btn-danger" id="btn-cancel-approve"> <i class="fa fa-undo"></i> Batalkan Approve</button>
+                  <button type="button" class="m-s-5 btn btn-outline-danger" id="btn-cancel-draft"><i class="fa fa-ban"></i> Cancel Transaksi</button>
                 </div>
               </div>
             </div>

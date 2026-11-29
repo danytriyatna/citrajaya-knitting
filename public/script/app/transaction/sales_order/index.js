@@ -118,10 +118,15 @@ $(document).ready(function () {
     });
 
     let buttonRowAction = function (cell) {
+        let rowData = cell.getRow().getData();
         let fmBtnDelete = "";
         let fmBtnEdit = "";
 
-        fmBtnDelete = `<button type="button" class="btn btn-sm btn-danger" title='delete'><i class="fa fa-trash" title='delete'></i></button>`;
+        if (rowData && rowData.has_trf) {
+            fmBtnDelete = `<button type="button" class="btn btn-sm btn-secondary" title='delete' style="opacity:0.8;"><i class="fa fa-lock" title='delete'></i></button>`;
+        } else {
+            fmBtnDelete = `<button type="button" class="btn btn-sm btn-danger" title='delete'><i class="fa fa-trash" title='delete'></i></button>`;
+        }
         fmBtnEdit = ` <button type="button" ${editButton == true ? '' : 'hidden'} class="btn btn-sm btn-warning text-dark" title='edit'><i class="fa fa-edit" title='edit'></i></button>`;
         return fmBtnEdit + " " + fmBtnDelete;
     };
@@ -880,6 +885,16 @@ $(document).ready(function () {
                     let row = cell.getRow();
                     let data_row = row.getData();
                     if (e.target.title === 'delete') {
+                        if (data_row.has_trf) {
+                            let codes = (data_row.trf_codes || []).join(', ');
+                            Swal.fire({
+                                icon: 'warning',
+                                title: 'Item Terikat Transfer',
+                                html: `Item ini tidak dapat dihapus karena sudah ada transfer aktif:<br><b class="text-danger">${codes}</b><br><br><span class="text-dark">Silakan batalkan/cancel transfer terlebih dahulu jika ingin menghapus item ini.</span>`,
+                                confirmButtonText: 'Mengerti'
+                            });
+                            return;
+                        }
                         if (confirm("Anda yakin akan menghapus data?")) {
                             deleteData(data_row.id)
                             // window.location.replace(baseUrl + "/trans/sales-order/delete/detail" + data_row.id);
@@ -889,7 +904,19 @@ $(document).ready(function () {
                     }
                 }
             },
-            { headerSort: false, title: "Colour", field: "colour" },
+            { 
+                headerSort: false, 
+                title: "Colour", 
+                field: "colour",
+                formatter: function (cell) {
+                    let d = cell.getRow().getData();
+                    let val = cell.getValue() || '';
+                    if (d.has_trf && d.trf_codes && d.trf_codes.length > 0) {
+                        return `${val} <span class="badge bg-warning text-dark ml-1" title="Transfer aktif: ${d.trf_codes.join(', ')}"><i class="fa fa-truck"></i> TRF (${d.trf_codes.length})</span>`;
+                    }
+                    return val;
+                }
+            },
         ]
 
         const dataCol = data.key_ukuran
@@ -945,6 +972,30 @@ $(document).ready(function () {
                 fotoText.attr("src", data.file_gambar)
                 tglDeadlineText.html(`<i class="fa fa-calendar-week f-s-11"></i>&nbsp; <em>Deadline: ${formatterDate(data.tgl_deadline)}</em>`)
                 tglDeadlineTextDua.html(`<i class="fa fa-calendar-week f-s-11"></i>&nbsp; <em>Deadline 2: ${data.tgl_deadline_dua ? formatterDate(data.tgl_deadline_dua) : '-'}</em>`)
+
+                // Tampilkan notifikasi transfer dan proteksi kunci warna jika item terikat transfer aktif
+                let $trfContainer = $('#container-trf-alert');
+                let hasTrf = data.trf_info && data.trf_info.has_trf;
+                if (hasTrf) {
+                    let trfCodes = (data.trf_info.trf_codes || []).join(', ');
+                    let totalTrfQty = data.trf_info.total_trf_qty || 0;
+                    $trfContainer.html(`
+                        <div class="alert alert-warning d-flex align-items-start p-3 mb-3" style="border-left: 4px solid #f59e0b; background-color: #fffbeb;" role="alert">
+                            <i class="fa fa-exclamation-triangle fa-2x text-warning me-3 mt-1"></i>
+                            <div>
+                                <h6 class="alert-heading font-weight-bold text-dark mb-1"><i class="fa fa-truck"></i> Perhatian: Item ini memiliki transfer aktif!</h6>
+                                <p class="mb-1 text-dark">Nomor Transfer: <strong class="badge bg-primary text-white" style="font-size:0.9rem;">${trfCodes}</strong> (Total Transfer: <b>${totalTrfQty}</b> pcs).</p>
+                                <p class="mb-0 text-danger font-weight-bold" style="font-size:0.9rem;">
+                                    <i class="fa fa-lock"></i> Komposisi item benang/warna dikunci dan tidak dapat diubah. Silakan batalkan/cancel transfer terlebih dahulu jika ingin merubah item ini.<br>
+                                    <span class="text-success"><i class="fa fa-check-circle"></i> Anda tetap diperbolehkan merubah Qty ukuran pada tabel di bawah.</span>
+                                </p>
+                            </div>
+                        </div>
+                    `);
+                } else {
+                    $trfContainer.empty();
+                }
+
                 if (data.detail) {
                     idSalesOrderDet = data.detail.id;
                     for (let i = 1; i <= 8; i++) {
@@ -964,6 +1015,9 @@ $(document).ready(function () {
                         } else {
                             $bEl.val('').trigger('change');
                         }
+
+                        $wEl.prop('disabled', hasTrf);
+                        $bEl.prop('disabled', hasTrf);
                     }
                 }
 
@@ -980,6 +1034,8 @@ $(document).ready(function () {
                             if (wVal) {
                                 $('#po_warna' + i).val(String(wVal)).trigger('change');
                             }
+                            $('#po_warna' + i).prop('disabled', hasTrf);
+                            $('#po_barang' + i).prop('disabled', hasTrf);
                         }
                     }
                     dtListDetailQty.redraw(true);

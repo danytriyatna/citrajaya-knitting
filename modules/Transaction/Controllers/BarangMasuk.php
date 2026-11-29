@@ -516,6 +516,42 @@ class BarangMasuk extends BaseController
      * Proses + CMT (header) dan Style (detail) yang sama.
      * Khusus dipakai untuk auto-isi harga perusahaan "Citra Knitt" (id_perusahaan dikirim dari form).
      */
+    public function cancel()
+    {
+        $id = $this->request->getPost('id');
+        if (empty($id)) {
+            return $this->response->setJSON(['status' => false, 'message' => 'ID transaksi tidak valid.']);
+        }
+
+        try {
+            $id = decrypt($id);
+            $doc = $this->mBarang->getData($id);
+            if (!$doc) {
+                return $this->response->setJSON(['status' => false, 'message' => 'Dokumen transaksi tidak ditemukan.']);
+            }
+
+            if ((int)$doc->status === 1) {
+                return $this->response->setJSON([
+                    'status' => false, 
+                    'message' => 'Dokumen sudah berstatus Approved. Gunakan fitur Batalkan Approve jika ingin membalik transaksi ke Draft terlebih dahulu.'
+                ]);
+            }
+
+            $this->mBarang->updateRecords($this->mBarang->table, [
+                'status' => 2,
+                'updated_at' => date('Y-m-d H:i:s'),
+                'updated_by' => $this->get_userid(),
+            ], ['id' => $id]);
+
+            return $this->response->setJSON([
+                'status' => true,
+                'message' => 'Transaksi Barang Masuk berhasil di-Cancel.'
+            ]);
+        } catch (\Exception $e) {
+            return $this->response->setJSON(['status' => false, 'message' => $e->getMessage()]);
+        }
+    }
+
     function getLastPrice()
     {
         $id_proses = $this->request->getGet('id_proses');

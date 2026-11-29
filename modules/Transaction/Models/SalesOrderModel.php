@@ -1637,4 +1637,93 @@ class SalesOrderModel extends \App\Models\PrModel
         $this->_data = $builder->get()->getResult();
         return $this->_data;
     }
+
+    public function getActiveTransfersForDet($idDet)
+    {
+        $idDet = (int)$idDet;
+        $det = $this->db->table('trans_sales_order_det')->where('id', $idDet)->get()->getRow();
+        if (!$det) {
+            return ['has_trf' => false, 'transfers' => [], 'trf_codes' => [], 'total_trf_qty' => 0];
+        }
+
+        $so = $this->db->table('trans_sales_order')->select('kode_sales_order')->where('id', (int)$det->id_sales_order)->get()->getRow();
+        $kodeSo = $so ? $so->kode_sales_order : '';
+
+        // Build color string from id_barang_1..8 and id_warna_1..8
+        $colorParts = [];
+        for ($i = 1; $i <= 8; $i++) {
+            $bKey = "id_barang_" . $i;
+            $wKey = "id_warna_" . $i;
+            $idB = $det->$bKey;
+            $idW = $det->$wKey;
+            $kodeWarna = null;
+            if (!empty($idB)) {
+                $bRow = $this->db->table('ref_barang rb')
+                    ->select('rw.kode_warna')
+                    ->join('ref_warna rw', 'rw.id = rb.id_warna', 'left')
+                    ->where('rb.id', (int)$idB)
+                    ->get()->getRow();
+                if ($bRow && !empty($bRow->kode_warna)) {
+                    $kodeWarna = $bRow->kode_warna;
+                }
+            }
+            if (empty($kodeWarna) && !empty($idW)) {
+                $wRow = $this->db->table('ref_warna')->select('kode_warna')->where('id', (int)$idW)->get()->getRow();
+                if ($wRow && !empty($wRow->kode_warna)) {
+                    $kodeWarna = $wRow->kode_warna;
+                }
+            }
+            if (!empty($kodeWarna)) {
+                $colorParts[] = trim($kodeWarna);
+            }
+        }
+        $colorStr = implode('~', $colorParts);
+
+        $builder = $this->db->table('trans_barang_trf_so_det tbtsd')
+            ->select('tbth.kode_transaksi, tbth.status, tbtsd.qty, tbtsd.kode_ukuran')
+            ->join('trans_barang_trf_header tbth', 'tbth.id = tbtsd.id_header')
+            ->whereIn('tbth.status', [0, 1])
+            ->where('COALESCE(tbth.active, 1) = 1')
+            ->groupStart()
+                ->where('tbtsd.ref_detail_id', $idDet);
+        if (!empty($kodeSo) && !empty($colorStr)) {
+            $builder->orGroupStart()
+                ->where('tbtsd.kode_sales_order', $kodeSo)
+                ->where('tbtsd.color', $colorStr)
+                ->groupEnd();
+        }
+        $builder->groupEnd();
+
+        $transfers = $builder->get()->getResultArray();
+        $trfCodes = array_values(array_unique(array_column($transfers, 'kode_transaksi')));
+        $totalQty = 0;
+        foreach ($transfers as $t) {
+            $totalQty += (float)$t['qty'];
+        }
+
+        return [
+            'has_trf' => count($transfers) > 0,
+            'transfers' => $transfers,
+            'trf_codes' => $trfCodes,
+            'total_trf_qty' => $totalQty,
+            'color' => $colorStr,
+            'kode_sales_order' => $kodeSo
+        ];
+    }
+
+    public function getActiveTransfersForSo($soId)
+    {
+        $so = $this->db->table('trans_sales_order')->select('kode_sales_order')->where('id', (int)$soId)->get()->getRow();
+        if (!$so) return [];
+
+        $transfers = $this->db->table('trans_barang_trf_so_det tbtsd')
+            ->select('tbtsd.ref_detail_id, tbtsd.color, tbth.kode_transaksi, tbth.status, tbtsd.qty, tbtsd.kode_ukuran')
+            ->join('trans_barang_trf_header tbth', 'tbth.id = tbtsd.id_header')
+            ->where('tbtsd.kode_sales_order', $so->kode_sales_order)
+            ->whereIn('tbth.status', [0, 1])
+            ->where('COALESCE(tbth.active, 1) = 1')
+            ->get()->getResultArray();
+
+        return $transfers;
+    }
 }

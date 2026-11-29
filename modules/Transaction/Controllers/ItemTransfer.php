@@ -202,14 +202,22 @@ class ItemTransfer extends BaseController
     $kategori = $this->request->getPost('kategori');
     $id_perusahaan = $this->request->getPost('id_perusahaan');
 
+    // Tentukan entitas perusahaan tujuan penerimaan (dari form BTM atau login user)
+    if (empty($id_perusahaan)) {
+      $id_perusahaan = !empty($this->currentUser->id_perusahaan) ? (int)$this->currentUser->id_perusahaan : 1;
+    }
+
     $params = [];
     if ($isApprove) {
       $params['status'] = "2";
     }
 
     if (!empty($id_perusahaan)) {
-      $params['id_perusahaan'] = $id_perusahaan;
+      $params['id_perusahaan_tujuan'] = (int)$id_perusahaan;
     }
+
+    // Hanya tampilkan transfer yang item SO-nya masih punya sisa belum diterima di BTM
+    $params['only_open_so'] = true;
 
     // Jangan batasi kaku ref_produksi agar semua transfer approved (baik yang
     // membawa SPK produksi ref_produk = 1 maupun transfer barang/sample biasa ref_produk = 0)
@@ -584,6 +592,7 @@ class ItemTransfer extends BaseController
     $resDataGudang = $this->mGudang->getData(null, 0, 99999, $sortGudang);
 
     $this->data['gudang']    = $resDataGudang;
+    $this->data['role_id']   = session()->get('role_id');
     return view($this->views . '\item_transfer_form', $this->data);
   }
 
@@ -994,6 +1003,28 @@ class ItemTransfer extends BaseController
         return $this->response->setJSON(['status' => false, 'message' => 'Hanya dokumen berstatus Draft yang dapat di-cancel.']);
       }
 
+      // Validasi BTM: Transfer tidak boleh di-cancel jika sudah ada BTM aktif (Draft atau Approved)
+      $activeBtm = $this->db->table('trans_barang_header')
+          ->select('kode_transaksi, status')
+          ->groupStart()
+              ->where('no_ref_trf', $doc->kode_transaksi)
+              ->orWhere('id_ref_trf', $id)
+          ->groupEnd()
+          ->whereIn('status', [0, 1])
+          ->where('COALESCE(active, 1) = 1')
+          ->get()->getResult();
+
+      if (!empty($activeBtm)) {
+          $btmCodes = implode(', ', array_map(function($b) {
+              $stText = ((int)$b->status === 1) ? 'Approved' : 'Draft';
+              return "{$b->kode_transaksi} ({$stText})";
+          }, $activeBtm));
+          return $this->response->setJSON([
+              'status' => false,
+              'message' => "Transfer ini tidak dapat di-Cancel karena sudah memiliki dokumen Barang Masuk (BTM): {$btmCodes}. Silakan batalkan (Cancel) dokumen BTM tersebut terlebih dahulu."
+          ]);
+      }
+
       // Update status ke 2 (Canceled)
       $this->db->table('trans_barang_trf_header')
         ->where('id', $id)
@@ -1199,6 +1230,17 @@ class ItemTransfer extends BaseController
       $msg = "Data barang tidak ditemukan !";
       $data  = [];
       $slc  = [];
+
+      // Pembatasan: Pencarian manual / autocomplete hanya untuk Superadmin (1) dan Admin Aplikasi (2)
+      $roleId = (int)session()->get('role_id');
+      if (!in_array($roleId, [1, 2], true)) {
+          return $this->response->setJSON([
+              'status' => false,
+              'msg' => 'Pencarian manual hanya diizinkan untuk Superadmin dan Admin Aplikasi!',
+              'data' => [],
+              'slc' => []
+          ]);
+      }
 
       try {
 

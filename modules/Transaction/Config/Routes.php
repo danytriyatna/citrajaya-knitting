@@ -144,6 +144,7 @@ $routes->group('trans/incoming-goods', ['namespace' => 'Modules\Transaction\Cont
   $routes->post('last-stock', 'IncomingGoods::getLastStock');
   $routes->get('last-price', 'BarangMasuk::getLastPrice');
   $routes->post('save', 'BarangMasuk::save');
+  $routes->post('cancel', 'BarangMasuk::cancel');
   $routes->post('cancel-approve', 'BarangMasuk::cancelApprove');
   $routes->get('print/(:any)', 'BarangMasuk::print/$1');
   $routes->get('print-faktur/(:any)', 'BarangMasuk::print_faktur/$1');

@@ -326,6 +326,48 @@ class SalesOrder extends BaseController
 
     $detail = (!empty($dtUkuran)) ? $this->mSalesOrder->getDataDetailSalesOrder_crostab($results->id, $dtUkuran) : [];
 
+    // Map active transfers to each detail line
+    $activeTrfs = $this->mSalesOrder->getActiveTransfersForSo($results->id);
+    $trfByDetId = [];
+    $trfByColor = [];
+    foreach ($activeTrfs as $at) {
+      if (!empty($at['ref_detail_id'])) {
+        $did = (int)$at['ref_detail_id'];
+        if (!isset($trfByDetId[$did])) $trfByDetId[$did] = ['codes' => [], 'total_qty' => 0];
+        if (!in_array($at['kode_transaksi'], $trfByDetId[$did]['codes'])) {
+          $trfByDetId[$did]['codes'][] = $at['kode_transaksi'];
+        }
+        $trfByDetId[$did]['total_qty'] += (float)$at['qty'];
+      }
+      if (!empty($at['color'])) {
+        $c = trim($at['color']);
+        if (!isset($trfByColor[$c])) $trfByColor[$c] = ['codes' => [], 'total_qty' => 0];
+        if (!in_array($at['kode_transaksi'], $trfByColor[$c]['codes'])) {
+          $trfByColor[$c]['codes'][] = $at['kode_transaksi'];
+        }
+        $trfByColor[$c]['total_qty'] += (float)$at['qty'];
+      }
+    }
+
+    foreach ($detail as &$row) {
+      $rowId = isset($row->id) ? (int)$row->id : 0;
+      $rowColorWarna = isset($row->colour_warna) ? trim($row->colour_warna) : '';
+      if ($rowId > 0 && isset($trfByDetId[$rowId])) {
+        $row->has_trf = true;
+        $row->trf_codes = $trfByDetId[$rowId]['codes'];
+        $row->total_trf_qty = $trfByDetId[$rowId]['total_qty'];
+      } else if (!empty($rowColorWarna) && isset($trfByColor[$rowColorWarna])) {
+        $row->has_trf = true;
+        $row->trf_codes = $trfByColor[$rowColorWarna]['codes'];
+        $row->total_trf_qty = $trfByColor[$rowColorWarna]['total_qty'];
+      } else {
+        $row->has_trf = false;
+        $row->trf_codes = [];
+        $row->total_trf_qty = 0;
+      }
+    }
+    unset($row);
+
     $build_array =  array(
       "id"   => encrypt($results->id),
       "style" => $results->style,
@@ -465,6 +507,8 @@ class SalesOrder extends BaseController
     }
 
     helper('my');
+    $trfInfo = !empty($idSalesOrderDet) ? $this->mSalesOrder->getActiveTransfersForDet($idSalesOrderDet) : ['has_trf' => false, 'transfers' => [], 'trf_codes' => [], 'total_trf_qty' => 0];
+
     $build_array = array(
       "id" => (!empty($results->id) && function_exists('encrypt')) ? encrypt($results->id) : (!empty($results->id) ? $results->id : ''),
       "keterangan" => $results->keterangan ?? '',
@@ -476,7 +520,8 @@ class SalesOrder extends BaseController
       "deskripsi" => $results->deskripsi ?? '',
       "file_gambar" => !empty($results->file_name) ? base_url() . "uploads/sales_order/" . $results->file_name : "",
       "detail" => $detail,
-      "detailUkuran" => $detailUkuran
+      "detailUkuran" => $detailUkuran,
+      "trf_info" => $trfInfo
     );
     return response()->setJSON($build_array);
   }
@@ -1398,6 +1443,7 @@ class SalesOrder extends BaseController
     $dataUkuran = $this->request->getPost('dataUkuran');
     $targetSoId = (int)decrypt($idSalesOrder);
     $detExists = false;
+    $checkDet = null;
     if (!empty($idSalesOrderDet)) {
       $checkDet = \Config\Database::connect()->table('trans_sales_order_det')
         ->where('id', (int)$idSalesOrderDet)
@@ -1405,6 +1451,26 @@ class SalesOrder extends BaseController
         ->get()->getRow();
       if (!empty($checkDet)) {
         $detExists = true;
+      }
+    }
+
+    // Validasi proteksi transfer: jika item terikat transfer aktif, komposisi barang/warna tidak boleh dirubah
+    $trfInfo = !empty($idSalesOrderDet) ? $this->mSalesOrder->getActiveTransfersForDet($idSalesOrderDet) : ['has_trf' => false, 'transfers' => [], 'trf_codes' => [], 'total_trf_qty' => 0];
+    if ($trfInfo['has_trf'] && !empty($checkDet)) {
+      $isItemChanged = false;
+      for ($k = 1; $k <= 8; $k++) {
+        $oldB = (int)($checkDet->{"id_barang_{$k}"} ?? 0);
+        $newB = (int)(${"barang{$k}"} ?? 0);
+        if ($oldB !== $newB) {
+          $isItemChanged = true;
+          break;
+        }
+      }
+      if ($isItemChanged) {
+        $codesStr = implode(', ', $trfInfo['trf_codes']);
+        $build_array['message'] = "Item benang/warna tidak boleh dirubah karena sudah ada transfer aktif: [{$codesStr}]. Silakan batalkan/cancel transfer terlebih dahulu jika ingin merubah komposisi item ini.";
+        $build_array['status']  = false;
+        return $this->response->setJSON($build_array);
       }
     }
 
@@ -1425,7 +1491,12 @@ class SalesOrder extends BaseController
     $res = $this->mSalesOrder->trxInsertUpdateRecord($dataWarna, $dataUkuran);
     if ($res === true) {
       $status = true;
-      $msg = "Data berhasil disimpan!";
+      if ($trfInfo['has_trf']) {
+        $codesStr = implode(', ', $trfInfo['trf_codes']);
+        $msg = "Data berhasil disimpan! (Catatan: Item ini terikat transfer aktif: {$codesStr})";
+      } else {
+        $msg = "Data berhasil disimpan!";
+      }
     }
     else  {
       $msg = $res;
@@ -1448,6 +1519,16 @@ class SalesOrder extends BaseController
     }
 
     $id = (int)$id;
+
+    // Validasi proteksi transfer: jika Sales Order memiliki transfer aktif, tidak boleh dihapus
+    $soTrfs = $this->mSalesOrder->getActiveTransfersForSo($id);
+    if (!empty($soTrfs)) {
+      $trfCodes = array_values(array_unique(array_column($soTrfs, 'kode_transaksi')));
+      $codesStr = implode(', ', $trfCodes);
+      $this->session->setFlashdata('err', "Sales Order ini tidak dapat dihapus karena sudah ada transfer aktif: [{$codesStr}]. Silakan batalkan/cancel transfer terlebih dahulu.");
+      return redirect()->to($this->urlv);
+    }
+
     $msg    = "Data gagal dihapus !";
     $status = false;
     $this->db->transBegin();
@@ -1481,6 +1562,16 @@ class SalesOrder extends BaseController
     }
 
     $id = (int)$id;
+
+    // Validasi proteksi transfer: jika item detail memiliki transfer aktif, tidak boleh dihapus
+    $trfInfo = $this->mSalesOrder->getActiveTransfersForDet($id);
+    if ($trfInfo['has_trf']) {
+      $codesStr = implode(', ', $trfInfo['trf_codes']);
+      $build_array['message'] = "Item ini tidak dapat dihapus karena sudah ada transfer aktif: [{$codesStr}]. Silakan batalkan/cancel transfer terlebih dahulu jika ingin menghapus item ini.";
+      $build_array['status']  = false;
+      return $this->response->setJSON($build_array);
+    }
+
     $msg    = "Data gagal dihapus !";
     $status = false;
     $res = $this->mSalesOrder->deleteRecord("trans_sales_order_det", 'id', $id);

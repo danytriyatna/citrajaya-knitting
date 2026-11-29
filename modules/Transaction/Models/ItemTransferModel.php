@@ -1611,6 +1611,7 @@ class ItemTransferModel extends \App\Models\PrModel
             "COALESCE(ro.nama_operator, '-') AS nama_operator",
             "rb.nama_barang AS color",
             "COALESCE(NULLIF(tbtd.lot_no, ''), '-') AS kode_ukuran",
+            "COALESCE(tbth.tipe, 1) AS print_type",
             "0 AS qty_ref",
             "tbtd.qty AS qty",
             "0 AS qty_terima",
@@ -1664,6 +1665,7 @@ class ItemTransferModel extends \App\Models\PrModel
             'nama_operator',
             'color',
             'kode_ukuran',
+            'print_type',
             'qty_ref',
             'SUM(qty) AS qty',
             'qty_terima',
@@ -1682,6 +1684,7 @@ class ItemTransferModel extends \App\Models\PrModel
             'nama_operator',
             'color',
             'kode_ukuran',
+            'print_type',
             'qty_ref',
             'qty_terima',
             'is_reject'

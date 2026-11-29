@@ -1689,7 +1689,7 @@ class ItemTransfer extends BaseController
             $r = $results[$xx];
             
             $selisih = $r->qty - $r->qty_terima;
-            $tipeStr = ($r->print_type == 2 || $r->print_type == '2') ? 'PERBAIKAN' : 'PRODUKSI';
+            $tipeStr = (!empty($r->print_type) && ($r->print_type == 2 || $r->print_type == '2')) ? 'PERBAIKAN' : 'PRODUKSI';
             $perusahaanStr = !empty($r->perusahaan) ? $r->perusahaan : ((int)($r->id_perusahaan ?? 1) === 2 ? 'Citra Knitt' : 'PT Citra Jaya Kniting');
             $isRejectStr = (!empty($r->is_reject) && $r->is_reject == 1) ? 'REJECT' : '-';
 
@@ -1813,7 +1813,7 @@ class ItemTransfer extends BaseController
             $r = $resultsBaku[$xx];
 
             $selisih = $r->qty - $r->qty_terima;
-            $tipeStr = ($r->tipe === 'PERBAIKAN' || $r->print_type == 2 || $r->print_type == '2') ? 'PERBAIKAN' : 'PRODUKSI';
+            $tipeStr = (!empty($r->tipe) && $r->tipe === 'PERBAIKAN') || (!empty($r->print_type) && ($r->print_type == 2 || $r->print_type == '2')) ? 'PERBAIKAN' : 'PRODUKSI';
             $perusahaanStr = !empty($r->perusahaan) ? $r->perusahaan : ((int)($r->id_perusahaan ?? 1) === 2 ? 'Citra Knitt' : 'PT Citra Jaya Kniting');
             $isRejectStr = (!empty($r->is_reject) && $r->is_reject == 1) ? 'REJECT' : '-';
 

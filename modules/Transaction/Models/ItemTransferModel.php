@@ -1599,6 +1599,7 @@ class ItemTransferModel extends \App\Models\PrModel
         $subBuilder = $db->table('trans_barang_trf_detail tbtd');
         $subBuilder->join('trans_barang_trf_header tbth', 'tbth.id = tbtd.id_header', 'inner');
         $subBuilder->join('ref_gudang g_asal', 'g_asal.id = tbth.id_gudang_asal', 'left');
+        $subBuilder->join('ref_gudang g_tujuan', 'g_tujuan.id = tbth.id_gudang_tujuan', 'left');
         $subBuilder->join('ref_barang rb', 'rb.id = tbtd.id_barang', 'inner');
         $subBuilder->join('ref_satuan rs', 'rs.id = rb.id_satuan', 'left');
         $subBuilder->join('trans_walkorder two', 'two.kode_walkorder = tbtd.kode_walkorder', 'left');
@@ -1608,7 +1609,11 @@ class ItemTransferModel extends \App\Models\PrModel
         $subBuilder->join('ref_konsumen rk', 'rk.id = COALESCE(two.id_konsumen, tso.id_konsumen, ts.id_konsumen)', 'left');
         $subBuilder->join('_jenis_proses_produksi jpp', 'jpp.id = tbth.id_proses', 'left');
         $subBuilder->join('ref_operator ro', 'ro.id = tbth.id_cmt', 'left');
-        $subBuilder->join('ref_perusahaan rp', 'rp.id = COALESCE(g_asal.id_perusahaan, tbth.id_perusahaan, 1)', 'left');
+        $subBuilder->join('ref_operator ro_asal', 'ro_asal.id = g_asal.id_cmt', 'left');
+        $subBuilder->join('ref_operator ro_tujuan', 'ro_tujuan.id = g_tujuan.id_cmt', 'left');
+        $subBuilder->join('ref_perusahaan rp', 'rp.id = COALESCE(CASE WHEN (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN g_tujuan.id_perusahaan ELSE g_asal.id_perusahaan END, tbth.id_perusahaan, 1)', 'left');
+
+        $corpExpr = "COALESCE(CASE WHEN (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN g_tujuan.id_perusahaan ELSE g_asal.id_perusahaan END, tbth.id_perusahaan, 1)";
 
         $subBuilder->select([
             "COALESCE(two.ref_kode, tbso_agg.kode_sales_order, '-') AS kode",
@@ -1616,15 +1621,16 @@ class ItemTransferModel extends \App\Models\PrModel
             "CASE WHEN tbth.tipe = 2 THEN 'PERBAIKAN' ELSE 'PRODUKSI' END AS tipe",
             "COALESCE(rk.nama, '-') AS buyer",
             "COALESCE(two.keterangan_style, tso.deskripsi, ts.deskripsi, '-') AS style",
-            "COALESCE(rp.nama_perusahaan, CASE WHEN COALESCE(g_asal.id_perusahaan, tbth.id_perusahaan, 1) = 2 THEN 'Citra Knitt' ELSE 'PT Citra Jaya Kniting' END) AS perusahaan",
-            "COALESCE(g_asal.id_perusahaan, tbth.id_perusahaan, 1) AS id_perusahaan",
+            "COALESCE(rp.nama_perusahaan, CASE WHEN ({$corpExpr}) = 2 THEN 'Citra Knitt' ELSE 'PT Citra Jaya Kniting' END) AS perusahaan",
+            "({$corpExpr}) AS id_perusahaan",
             "COALESCE(jpp.nama, '-') AS proses",
-            "COALESCE(ro.nama_operator, '-') AS nama_operator",
+            "COALESCE(ro.nama_operator, ro_tujuan.nama_operator, ro_asal.nama_operator, '-') AS nama_operator",
             "rb.nama_barang AS color",
             "COALESCE(NULLIF(tbtd.lot_no, ''), '-') AS kode_ukuran",
             "COALESCE(tbth.tipe, 1) AS print_type",
             "0 AS qty_ref",
-            "tbtd.qty AS qty",
+            "CASE WHEN NOT (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN tbtd.qty ELSE 0 END AS qty",
+            "CASE WHEN (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN tbtd.qty ELSE 0 END AS qty_retur",
             "0 AS qty_terima",
             "'-' AS is_reject"
         ]);
@@ -1653,11 +1659,11 @@ class ItemTransferModel extends \App\Models\PrModel
         if (!empty($id_perusahaan) && $id_perusahaan !== 'all') {
             if ($id_perusahaan == 1) {
                 $subBuilder->groupStart()
-                    ->where('g_asal.id_perusahaan', 1)
-                    ->orWhere('g_asal.id_perusahaan IS NULL')
+                    ->where("{$corpExpr} = 1", null, false)
+                    ->orWhere("{$corpExpr} IS NULL", null, false)
                 ->groupEnd();
             } else {
-                $subBuilder->where('g_asal.id_perusahaan', $id_perusahaan);
+                $subBuilder->where("{$corpExpr} = " . (int)$id_perusahaan, null, false);
             }
         }
 
@@ -1679,6 +1685,7 @@ class ItemTransferModel extends \App\Models\PrModel
             'print_type',
             'qty_ref',
             'SUM(qty) AS qty',
+            'SUM(qty_retur) AS qty_retur',
             'qty_terima',
             'is_reject'
         ]);

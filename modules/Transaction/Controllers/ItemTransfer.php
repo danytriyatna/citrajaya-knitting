@@ -2293,17 +2293,17 @@ class ItemTransfer extends BaseController
         $title = formatTanggalIndonesia($tanggal_sql_from) . " - " . formatTanggalIndonesia($tanggal_sql_to);
 
         // Header Dokumen
-        $sheet->mergeCells('A1:O1');
+        $sheet->mergeCells('A1:P1');
         $sheet->setCellValue('A1', 'LAPORAN SISA TRANSFER BARANG KE CMT (OUTSTANDING INVENTORY)');
         $sheet->getStyle('A1')->getFont()->setName('Arial')->setSize(14)->setBold(true);
         $sheet->getStyle('A1')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
-        $sheet->mergeCells('A2:O2');
+        $sheet->mergeCells('A2:P2');
         $sheet->setCellValue('A2', 'PERUSAHAAN: ' . strtoupper($nama_perusahaan));
         $sheet->getStyle('A2')->getFont()->setName('Arial')->setSize(11)->setBold(true);
         $sheet->getStyle('A2')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
-        $sheet->mergeCells('A3:O3');
+        $sheet->mergeCells('A3:P3');
         $sheet->setCellValue('A3', 'Periode SO / Sample: ' . $title);
         $sheet->getStyle('A3')->getFont()->setName('Arial')->setSize(10)->setItalic(true);
         $sheet->getStyle('A3')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
@@ -2321,10 +2321,11 @@ class ItemTransfer extends BaseController
             'I5' => 'UKURAN',
             'J5' => 'QTY TRANSFER (NORMAL)',
             'K5' => 'QTY REJECT',
-            'L5' => 'TOTAL TRANSFER',
-            'M5' => 'QTY TERIMA (BTM)',
-            'N5' => 'QTY SISA',
-            'O5' => 'STATUS'
+            'L5' => 'QTY RETUR',
+            'M5' => 'TOTAL TRANSFER',
+            'N5' => 'QTY TERIMA (BTM)',
+            'O5' => 'QTY SISA',
+            'P5' => 'STATUS'
         ];
 
         foreach ($headers as $cell => $text) {
@@ -2355,7 +2356,7 @@ class ItemTransfer extends BaseController
             ],
         ];
 
-        $sheet->getStyle('A5:O5')->applyFromArray($styleHeader);
+        $sheet->getStyle('A5:P5')->applyFromArray($styleHeader);
         $sheet->getRowDimension(5)->setRowHeight(28);
 
         // Lebar Kolom
@@ -2370,10 +2371,11 @@ class ItemTransfer extends BaseController
         $sheet->getColumnDimension('I')->setWidth(12);
         $sheet->getColumnDimension('J')->setWidth(16);
         $sheet->getColumnDimension('K')->setWidth(14);
-        $sheet->getColumnDimension('L')->setWidth(16);
-        $sheet->getColumnDimension('M')->setWidth(18);
-        $sheet->getColumnDimension('N')->setWidth(15);
-        $sheet->getColumnDimension('O')->setWidth(18);
+        $sheet->getColumnDimension('L')->setWidth(14);
+        $sheet->getColumnDimension('M')->setWidth(16);
+        $sheet->getColumnDimension('N')->setWidth(18);
+        $sheet->getColumnDimension('O')->setWidth(15);
+        $sheet->getColumnDimension('P')->setWidth(18);
 
         $styleBody = [
             'font' => [
@@ -2434,14 +2436,14 @@ class ItemTransfer extends BaseController
             foreach ($results as $item) {
                 $qtyTrfNormal = (float)($item->qty_transfer_normal ?? 0);
                 $qtyReject = (float)($item->qty_reject ?? 0);
+                $qtyRetur = (float)($item->qty_retur ?? 0);
+                $qtyTotalTrf = $qtyTrfNormal - $qtyRetur;
                 $qtyTrm = (float)($item->qty_terima ?? 0);
-                
-                // Sisa murni dihitung dari QTY NORMAL dikurangi QTY TERIMA (tidak menghitung reject)
-                $qtySisa = $qtyTrfNormal - $qtyTrm;
+                $qtySisa = $qtyTotalTrf - $qtyTrm;
 
                 $statusStr = "TUNTAS";
                 if ($qtySisa > 0) {
-                    $statusStr = ($qtyTrm == 0) ? "BELUM TERIMA" : "SEBAGIAN";
+                    $statusStr = ($qtyTrm == 0 && $qtyRetur == 0) ? "BELUM TERIMA" : "SEBAGIAN";
                 } elseif ($qtySisa < 0) {
                     $statusStr = "LEBIH TERIMA";
                 }
@@ -2457,16 +2459,17 @@ class ItemTransfer extends BaseController
                 $sheet->setCellValue("I{$rowIdx}", $item->kode_ukuran ?? '-');
                 $sheet->setCellValue("J{$rowIdx}", $qtyTrfNormal);
                 $sheet->setCellValue("K{$rowIdx}", $qtyReject);
-                $sheet->setCellValue("L{$rowIdx}", "=J{$rowIdx}+K{$rowIdx}");
-                $sheet->setCellValue("M{$rowIdx}", $qtyTrm);
-                $sheet->setCellValue("N{$rowIdx}", "=J{$rowIdx}-M{$rowIdx}");
-                $sheet->setCellValue("O{$rowIdx}", $statusStr);
+                $sheet->setCellValue("L{$rowIdx}", $qtyRetur);
+                $sheet->setCellValue("M{$rowIdx}", "=J{$rowIdx}-L{$rowIdx}");
+                $sheet->setCellValue("N{$rowIdx}", $qtyTrm);
+                $sheet->setCellValue("O{$rowIdx}", "=M{$rowIdx}-N{$rowIdx}");
+                $sheet->setCellValue("P{$rowIdx}", $statusStr);
 
-                $sheet->getStyle("A{$rowIdx}:O{$rowIdx}")->applyFromArray($styleBody);
+                $sheet->getStyle("A{$rowIdx}:P{$rowIdx}")->applyFromArray($styleBody);
                 $sheet->getStyle("A{$rowIdx}")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
                 $sheet->getStyle("I{$rowIdx}")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-                $sheet->getStyle("O{$rowIdx}")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-                $sheet->getStyle("J{$rowIdx}:N{$rowIdx}")->getNumberFormat()->setFormatCode('#,##0');
+                $sheet->getStyle("P{$rowIdx}")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+                $sheet->getStyle("J{$rowIdx}:O{$rowIdx}")->getNumberFormat()->setFormatCode('#,##0');
                 $sheet->getRowDimension($rowIdx)->setRowHeight(20);
 
                 // Highlight kolom Reject jika ada barang reject
@@ -2476,14 +2479,21 @@ class ItemTransfer extends BaseController
                     $sheet->getStyle("K{$rowIdx}")->getFont()->setBold(true)->getColor()->setARGB('FFC00000');
                 }
 
+                // Highlight kolom Retur jika ada barang retur
+                if ($qtyRetur > 0) {
+                    $sheet->getStyle("L{$rowIdx}")->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
+                        ->getStartColor()->setARGB('FFE2EFDA'); // Soft light mint green
+                    $sheet->getStyle("L{$rowIdx}")->getFont()->setBold(true)->getColor()->setARGB('FF375623');
+                }
+
                 // Highlight kolom sisa jika masih ada outstanding (> 0)
                 if ($qtySisa > 0) {
-                    $sheet->getStyle("N{$rowIdx}")->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
+                    $sheet->getStyle("O{$rowIdx}")->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
                         ->getStartColor()->setARGB('FFFFEB9C');
-                    $sheet->getStyle("N{$rowIdx}")->getFont()->setBold(true)->getColor()->setARGB('FF9C6500');
-                    $sheet->getStyle("O{$rowIdx}")->getFont()->setBold(true)->getColor()->setARGB('FFC00000');
+                    $sheet->getStyle("O{$rowIdx}")->getFont()->setBold(true)->getColor()->setARGB('FF9C6500');
+                    $sheet->getStyle("P{$rowIdx}")->getFont()->setBold(true)->getColor()->setARGB('FFC00000');
                 } elseif ($qtySisa == 0) {
-                    $sheet->getStyle("O{$rowIdx}")->getFont()->getColor()->setARGB('FF008000');
+                    $sheet->getStyle("P{$rowIdx}")->getFont()->getColor()->setARGB('FF008000');
                 }
 
                 $rowIdx++;
@@ -2500,17 +2510,18 @@ class ItemTransfer extends BaseController
             $sheet->setCellValue("L{$rowIdx}", "=SUM(L{$startRow}:L{$endRow})");
             $sheet->setCellValue("M{$rowIdx}", "=SUM(M{$startRow}:M{$endRow})");
             $sheet->setCellValue("N{$rowIdx}", "=SUM(N{$startRow}:N{$endRow})");
-            $sheet->setCellValue("O{$rowIdx}", "");
+            $sheet->setCellValue("O{$rowIdx}", "=SUM(O{$startRow}:O{$endRow})");
+            $sheet->setCellValue("P{$rowIdx}", "");
 
-            $sheet->getStyle("A{$rowIdx}:O{$rowIdx}")->applyFromArray($styleGrandTotal);
-            $sheet->getStyle("J{$rowIdx}:N{$rowIdx}")->getNumberFormat()->setFormatCode('#,##0');
+            $sheet->getStyle("A{$rowIdx}:P{$rowIdx}")->applyFromArray($styleGrandTotal);
+            $sheet->getStyle("J{$rowIdx}:O{$rowIdx}")->getNumberFormat()->setFormatCode('#,##0');
             $sheet->getRowDimension($rowIdx)->setRowHeight(24);
         } else {
             // Jika tidak ada data
-            $sheet->mergeCells("A6:O6");
+            $sheet->mergeCells("A6:P6");
             $sheet->setCellValue("A6", "Tidak ada data transfer pada periode tanggal ini.");
             $sheet->getStyle("A6")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-            $sheet->getStyle("A6:O6")->applyFromArray($styleBody);
+            $sheet->getStyle("A6:P6")->applyFromArray($styleBody);
         }
 
         $sheet->freezePane('E6');

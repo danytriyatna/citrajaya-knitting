@@ -2444,22 +2444,24 @@ class ItemTransferModel extends \App\Models\PrModel
     {
         $db = $this->db;
 
-        // Subquery T: Agregasi Transfer Barang per SO, Style, Color, Ukuran, CMT, Proses
+        // Subquery T: Agregasi Transfer Kirim ke CMT (bukan retur balik ke gudang pabrik)
         $subTrf = $db->table('trans_barang_trf_so_det tbtsd')
             ->join('trans_barang_trf_header tbth', 'tbth.id = tbtsd.id_header', 'inner')
+            ->join('ref_gudang rg_asal', 'rg_asal.id = tbth.id_gudang_asal', 'left')
+            ->join('ref_gudang rg_tujuan', 'rg_tujuan.id = tbth.id_gudang_tujuan', 'left')
             ->join('trans_sales_order tso', 'tso.kode_sales_order = tbtsd.kode_sales_order', 'left')
             ->join('trans_sample ts', 'ts.kode_sample = tbtsd.kode_sales_order', 'left')
-            ->join('ref_operator ro', 'ro.id = tbth.id_cmt', 'left')
+            ->join('ref_operator ro', 'ro.id = COALESCE(tbth.id_cmt, rg_tujuan.id_cmt)', 'left')
             ->join('_jenis_proses_produksi jp', 'jp.id = tbth.id_proses', 'left')
             ->join('ref_konsumen rk', 'rk.id = tbtsd.id_konsumen', 'left')
-            ->join('ref_perusahaan rp', 'rp.id = tbth.id_perusahaan', 'left')
+            ->join('ref_perusahaan rp', 'rp.id = COALESCE(rg_asal.id_perusahaan, tbth.id_perusahaan, 1)', 'left')
             ->select([
-                "COALESCE(tbth.id_cmt, 0) AS id_cmt",
-                "COALESCE(ro.nama_operator, 'Tanpa CMT / Internal') AS nama_cmt",
+                "COALESCE(tbth.id_cmt, rg_tujuan.id_cmt, 0) AS id_cmt",
+                "COALESCE(ro.nama_operator, 'Tanpa CMT') AS nama_cmt",
                 "COALESCE(tbth.id_proses, 0) AS id_proses",
                 "COALESCE(jp.nama, '-') AS nama_proses",
-                "COALESCE(tbth.id_perusahaan, 1) AS id_perusahaan",
-                "COALESCE(rp.nama_perusahaan, CASE WHEN tbth.id_perusahaan = 2 THEN 'Citra Knitt' ELSE 'PT Citra Jaya Kniting' END) AS perusahaan",
+                "COALESCE(rg_asal.id_perusahaan, tbth.id_perusahaan, 1) AS id_perusahaan",
+                "COALESCE(rp.nama_perusahaan, CASE WHEN COALESCE(rg_asal.id_perusahaan, tbth.id_perusahaan, 1) = 2 THEN 'Citra Knitt' ELSE 'PT Citra Jaya Kniting' END) AS perusahaan",
                 "tbtsd.kode_sales_order",
                 "COALESCE(rk.nama, '-') AS nama_konsumen",
                 "COALESCE(tbtsd.style, '-') AS style",
@@ -2470,7 +2472,8 @@ class ItemTransferModel extends \App\Models\PrModel
                 "SUM(tbtsd.qty) AS qty_transfer_total"
             ])
             ->where('tbth.status', 1)
-            ->where('tbth.active', 1);
+            ->where('tbth.active', 1)
+            ->where("NOT (rg_asal.tipe = 2 AND rg_tujuan.tipe = 1)");
 
         // Filter periode tanggal HANYA untuk pemilihan nomor SO / Sample yang tampil
         if (!empty($from_date) && !empty($to_date)) {
@@ -2489,26 +2492,21 @@ class ItemTransferModel extends \App\Models\PrModel
         if (!empty($id_perusahaan) && $id_perusahaan !== 'all') {
             if ($id_perusahaan == 1) {
                 $subTrf->groupStart()
-                    ->where('tbth.id_perusahaan', 1)
-                    ->orWhere('tbth.id_perusahaan IS NULL')
+                    ->where('rg_asal.id_perusahaan', 1)
+                    ->orWhere('rg_asal.id_perusahaan IS NULL')
                 ->groupEnd();
-                $subTrf->where("tbth.kode_transaksi NOT LIKE 'TRFC%'");
             } else {
-                $subTrf->groupStart()
-                    ->where('tbth.id_perusahaan', $id_perusahaan)
-                    ->orWhere("tbth.kode_transaksi LIKE 'TRFC%'")
-                ->groupEnd();
+                $subTrf->where('rg_asal.id_perusahaan', $id_perusahaan);
             }
         }
 
         $subTrf->groupBy([
-            "COALESCE(tbth.id_cmt, 0)",
+            "COALESCE(tbth.id_cmt, rg_tujuan.id_cmt, 0)",
             "ro.nama_operator",
             "COALESCE(tbth.id_proses, 0)",
             "jp.nama",
-            "COALESCE(tbth.id_perusahaan, 1)",
+            "COALESCE(rg_asal.id_perusahaan, tbth.id_perusahaan, 1)",
             "rp.nama_perusahaan",
-            "tbth.id_perusahaan",
             "tbtsd.kode_sales_order",
             "rk.nama",
             "tbtsd.style",
@@ -2518,6 +2516,62 @@ class ItemTransferModel extends \App\Models\PrModel
 
         $sqlTrf = $subTrf->getCompiledSelect(false);
 
+        // Subquery R: Agregasi Transfer Retur (dari CMT kembali ke Gudang Pabrik)
+        $subRetur = $db->table('trans_barang_trf_so_det tbtsd')
+            ->join('trans_barang_trf_header tbth', 'tbth.id = tbtsd.id_header', 'inner')
+            ->join('ref_gudang rg_asal', 'rg_asal.id = tbth.id_gudang_asal', 'left')
+            ->join('ref_gudang rg_tujuan', 'rg_tujuan.id = tbth.id_gudang_tujuan', 'left')
+            ->join('trans_sales_order tso', 'tso.kode_sales_order = tbtsd.kode_sales_order', 'left')
+            ->join('trans_sample ts', 'ts.kode_sample = tbtsd.kode_sales_order', 'left')
+            ->select([
+                "COALESCE(tbth.id_cmt, rg_asal.id_cmt, 0) AS id_cmt",
+                "COALESCE(tbth.id_proses, 0) AS id_proses",
+                "COALESCE(rg_tujuan.id_perusahaan, tbth.id_perusahaan, 1) AS id_perusahaan",
+                "tbtsd.kode_sales_order",
+                "COALESCE(tbtsd.color, '-') AS color",
+                "COALESCE(tbtsd.kode_ukuran, '-') AS kode_ukuran",
+                "SUM(tbtsd.qty) AS qty_retur"
+            ])
+            ->where('tbth.status', 1)
+            ->where('tbth.active', 1)
+            ->where('rg_asal.tipe', 2)
+            ->where('rg_tujuan.tipe', 1);
+
+        if (!empty($from_date) && !empty($to_date)) {
+            $subRetur->groupStart()
+                ->groupStart()
+                    ->where('tso.tgl_transaksi >=', $from_date)
+                    ->where('tso.tgl_transaksi <=', $to_date)
+                ->groupEnd()
+                ->orGroupStart()
+                    ->where('ts.tgl_transaksi >=', $from_date)
+                    ->where('ts.tgl_transaksi <=', $to_date)
+                ->groupEnd()
+            ->groupEnd();
+        }
+
+        if (!empty($id_perusahaan) && $id_perusahaan !== 'all') {
+            if ($id_perusahaan == 1) {
+                $subRetur->groupStart()
+                    ->where('rg_tujuan.id_perusahaan', 1)
+                    ->orWhere('rg_tujuan.id_perusahaan IS NULL')
+                ->groupEnd();
+            } else {
+                $subRetur->where('rg_tujuan.id_perusahaan', $id_perusahaan);
+            }
+        }
+
+        $subRetur->groupBy([
+            "COALESCE(tbth.id_cmt, rg_asal.id_cmt, 0)",
+            "COALESCE(tbth.id_proses, 0)",
+            "COALESCE(rg_tujuan.id_perusahaan, tbth.id_perusahaan, 1)",
+            "tbtsd.kode_sales_order",
+            "tbtsd.color",
+            "tbtsd.kode_ukuran"
+        ]);
+
+        $sqlRetur = $subRetur->getCompiledSelect(false);
+
         // Subquery M: Agregasi Penerimaan (BTM) per SO, Color, Ukuran, CMT, Proses, Perusahaan
         $subBtm = $db->table('trans_barang_masuk_produksi tbmp')
             ->join('trans_barang_header tbh', 'tbh.id = tbmp.id_header', 'inner')
@@ -2526,8 +2580,8 @@ class ItemTransferModel extends \App\Models\PrModel
                 "COALESCE(tbh.id_proses, 0) AS id_proses",
                 "CASE WHEN (tbh.id_perusahaan = 2 OR LEFT(tbh.kode_transaksi, 4) = 'BTMC') THEN 2 ELSE 1 END AS id_perusahaan",
                 "tbmp.kode_sales_order",
-                "tbmp.color",
-                "tbmp.kode_ukuran",
+                "COALESCE(tbmp.color, '-') AS color",
+                "COALESCE(tbmp.kode_ukuran, '-') AS kode_ukuran",
                 "SUM(tbmp.qty) AS qty_terima"
             ])
             ->where('tbh.status', 1)
@@ -2550,17 +2604,17 @@ class ItemTransferModel extends \App\Models\PrModel
         }
 
         $subBtm->groupBy([
-                "COALESCE(tbh.id_cmt, 0)",
-                "COALESCE(tbh.id_proses, 0)",
-                "CASE WHEN (tbh.id_perusahaan = 2 OR LEFT(tbh.kode_transaksi, 4) = 'BTMC') THEN 2 ELSE 1 END",
-                "tbmp.kode_sales_order",
-                "tbmp.color",
-                "tbmp.kode_ukuran"
-            ]);
+            "COALESCE(tbh.id_cmt, 0)",
+            "COALESCE(tbh.id_proses, 0)",
+            "CASE WHEN (tbh.id_perusahaan = 2 OR LEFT(tbh.kode_transaksi, 4) = 'BTMC') THEN 2 ELSE 1 END",
+            "tbmp.kode_sales_order",
+            "tbmp.color",
+            "tbmp.kode_ukuran"
+        ]);
 
         $sqlBtm = $subBtm->getCompiledSelect(false);
 
-        // Gabungkan t dan m
+        // Gabungkan Kirim (t), Retur (r), dan BTM (m)
         $finalQuery = "
             SELECT 
                 t.id_cmt,
@@ -2577,9 +2631,18 @@ class ItemTransferModel extends \App\Models\PrModel
                 t.qty_transfer_normal,
                 t.qty_reject,
                 t.qty_transfer_total,
+                COALESCE(r.qty_retur, 0) AS qty_retur,
+                (t.qty_transfer_normal - COALESCE(r.qty_retur, 0)) AS qty_transfer_net,
                 COALESCE(m.qty_terima, 0) AS qty_terima,
-                (t.qty_transfer_normal - COALESCE(m.qty_terima, 0)) AS qty_sisa
+                ((t.qty_transfer_normal - COALESCE(r.qty_retur, 0)) - COALESCE(m.qty_terima, 0)) AS qty_sisa
             FROM ({$sqlTrf}) t
+            LEFT JOIN ({$sqlRetur}) r 
+                ON r.id_cmt = t.id_cmt
+                AND r.id_proses = t.id_proses
+                AND r.id_perusahaan = t.id_perusahaan
+                AND r.kode_sales_order = t.kode_sales_order
+                AND r.color = t.color
+                AND r.kode_ukuran = t.kode_ukuran
             LEFT JOIN ({$sqlBtm}) m 
                 ON m.id_cmt = t.id_cmt
                 AND m.id_proses = t.id_proses

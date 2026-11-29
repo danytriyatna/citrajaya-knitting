@@ -1582,6 +1582,117 @@ class ItemTransferModel extends \App\Models\PrModel
         return $builder->get()->getResult();
     }
 
+    public function get_export_monitoring_bahan_baku($from_date = null, $to_date = null, $id_perusahaan = null)
+    {
+        $db = $this->db;
+
+        $subBuilder = $db->table('trans_barang_trf_detail tbtd');
+        $subBuilder->join('trans_barang_trf_header tbth', 'tbth.id = tbtd.id_header', 'inner');
+        $subBuilder->join('ref_barang rb', 'rb.id = tbtd.id_barang', 'inner');
+        $subBuilder->join('ref_satuan rs', 'rs.id = rb.id_satuan', 'left');
+        $subBuilder->join('trans_walkorder two', 'two.kode_walkorder = tbtd.kode_walkorder', 'left');
+        $subBuilder->join('(SELECT id_header, MIN(kode_sales_order) AS kode_sales_order FROM trans_barang_trf_so_det GROUP BY id_header) tbso_agg', 'tbso_agg.id_header = tbth.id', 'left');
+        $subBuilder->join('trans_sales_order tso', 'tso.kode_sales_order = COALESCE(two.ref_kode, tbso_agg.kode_sales_order)', 'left');
+        $subBuilder->join('trans_sample ts', 'ts.kode_sample = COALESCE(two.ref_kode, tbso_agg.kode_sales_order)', 'left');
+        $subBuilder->join('ref_konsumen rk', 'rk.id = COALESCE(two.id_konsumen, tso.id_konsumen, ts.id_konsumen)', 'left');
+        $subBuilder->join('_jenis_proses_produksi jpp', 'jpp.id = tbth.id_proses', 'left');
+        $subBuilder->join('ref_operator ro', 'ro.id = tbth.id_cmt', 'left');
+        $subBuilder->join('ref_perusahaan rp', 'rp.id = tbth.id_perusahaan', 'left');
+
+        $subBuilder->select([
+            "COALESCE(two.ref_kode, tbso_agg.kode_sales_order, '-') AS kode",
+            "COALESCE(tso.tgl_transaksi, ts.tgl_transaksi, tbth.tanggal) AS tgl_transaksi",
+            "CASE WHEN tbth.tipe = 2 THEN 'PERBAIKAN' ELSE 'PRODUKSI' END AS tipe",
+            "COALESCE(rk.nama, '-') AS buyer",
+            "COALESCE(two.keterangan_style, tso.deskripsi, ts.deskripsi, '-') AS style",
+            "COALESCE(rp.nama_perusahaan, CASE WHEN tbth.id_perusahaan = 2 THEN 'Citra Knitt' ELSE 'PT Citra Jaya Kniting' END) AS perusahaan",
+            "COALESCE(tbth.id_perusahaan, 1) AS id_perusahaan",
+            "COALESCE(jpp.nama, '-') AS proses",
+            "COALESCE(ro.nama_operator, '-') AS nama_operator",
+            "rb.nama_barang AS color",
+            "COALESCE(NULLIF(tbtd.lot_no, ''), '-') AS kode_ukuran",
+            "0 AS qty_ref",
+            "tbtd.qty AS qty",
+            "0 AS qty_terima",
+            "'-' AS is_reject"
+        ]);
+
+        $subBuilder->where('tbth.status', 1);
+        $subBuilder->where('tbth.active', 1);
+        $subBuilder->where('tbtd.active', 1);
+
+        if (!empty($from_date) && !empty($to_date)) {
+            $subBuilder->groupStart()
+                ->groupStart()
+                    ->where('tso.tgl_transaksi >=', $from_date)
+                    ->where('tso.tgl_transaksi <=', $to_date)
+                ->groupEnd()
+                ->orGroupStart()
+                    ->where('ts.tgl_transaksi >=', $from_date)
+                    ->where('ts.tgl_transaksi <=', $to_date)
+                ->groupEnd()
+                ->orGroupStart()
+                    ->where('tbth.tanggal >=', $from_date)
+                    ->where('tbth.tanggal <=', $to_date)
+                ->groupEnd()
+            ->groupEnd();
+        }
+
+        if (!empty($id_perusahaan) && $id_perusahaan !== 'all') {
+            if ($id_perusahaan == 1) {
+                $subBuilder->groupStart()
+                    ->where('tbth.id_perusahaan', 1)
+                    ->orWhere('tbth.id_perusahaan IS NULL')
+                ->groupEnd();
+            } else {
+                $subBuilder->where('tbth.id_perusahaan', $id_perusahaan);
+            }
+        }
+
+        $sql = $subBuilder->getCompiledSelect(false);
+        $builder = $db->table("({$sql}) x");
+
+        $builder->select([
+            'kode',
+            'tgl_transaksi',
+            'tipe',
+            'buyer',
+            'style',
+            'perusahaan',
+            'id_perusahaan',
+            'proses',
+            'nama_operator',
+            'color',
+            'kode_ukuran',
+            'qty_ref',
+            'SUM(qty) AS qty',
+            'qty_terima',
+            'is_reject'
+        ]);
+
+        $builder->groupBy([
+            'kode',
+            'tgl_transaksi',
+            'tipe',
+            'buyer',
+            'style',
+            'perusahaan',
+            'id_perusahaan',
+            'proses',
+            'nama_operator',
+            'color',
+            'kode_ukuran',
+            'qty_ref',
+            'qty_terima',
+            'is_reject'
+        ]);
+
+        $builder->orderBy('tgl_transaksi', 'ASC');
+        $builder->orderBy('kode', 'ASC');
+
+        return $builder->get()->getResult();
+    }
+
     function get_trf_data($from_date = null, $to_date = null, $idProses = null, $idOperator = null, $approved = null)
     {
         $db = $this->db;

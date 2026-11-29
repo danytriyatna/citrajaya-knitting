@@ -1483,10 +1483,10 @@ class ItemTransfer extends BaseController
         $gets = $sheets->getActiveSheet();
         $title = formatTanggalIndonesia(date('Y-m-d', strtotime(str_replace('/', '-', $tanggal_sql_from))))." - ".formatTanggalIndonesia(date('Y-m-d', strtotime(str_replace('/', '-', $tanggal_sql_to))));
         $gets->getStyle('A2')->getFont()->setName('Arial Narrow')->setSize('12')->setBold(true);
-        $sheets->setActiveSheetIndex(0)->setTitle('Monitoring');
+        $sheets->setActiveSheetIndex(0)->setTitle('Barang Jadi');
 
         $sheets->setActiveSheetIndex(0)
-               ->setCellValue('A2', 'Rekapitulasi Transfer Barang '. $title)
+               ->setCellValue('A2', 'Rekapitulasi Transfer Barang Jadi '. $title)
 
                ->setCellValue('A4', 'KODE SO/SAMPLE')
                ->setCellValue('B4', 'TGL SO/SAMPLE')
@@ -1731,7 +1731,131 @@ class ItemTransfer extends BaseController
                       ->setCellValue('M' . $length, '=SUM(M' . $startRow . ':M' . ($length-1) . ')');
         $sheets->setActiveSheetIndex(0)
                       ->setCellValue('N' . $length, '=SUM(N' . $startRow . ':N' . ($length-1) . ')');
-               
+
+        // -------------------------------------------------------------
+        // SHEET 2: Bahan Baku
+        // -------------------------------------------------------------
+        $resultsBaku = $this->mRef->get_export_monitoring_bahan_baku($tanggal_sql_from, $tanggal_sql_to, $id_perusahaan);
+
+        $sheets->createSheet();
+        $sheetBaku = $sheets->setActiveSheetIndex(1);
+        $sheetBaku->setTitle('Bahan Baku');
+
+        $sheetBaku->getStyle('A2')->getFont()->setName('Arial Narrow')->setSize('12')->setBold(true);
+        $sheetBaku->setCellValue('A2', 'Rekapitulasi Transfer Bahan Baku ' . $title);
+
+        $sheetBaku->setCellValue('A4', 'KODE SO/SAMPLE')
+            ->setCellValue('B4', 'TGL SO/SAMPLE')
+            ->setCellValue('C4', 'TIPE')
+            ->setCellValue('D4', 'BUYER')
+            ->setCellValue('E4', 'STYLE')
+            ->setCellValue('F4', 'PERUSAHAAN')
+            ->setCellValue('G4', 'PROSES')
+            ->setCellValue('H4', 'CMT')
+            ->setCellValue('I4', 'WARNA')
+            ->setCellValue('J4', 'UKURAN')
+            ->setCellValue('K4', 'QTY SO/SPL')
+            ->setCellValue('L4', 'QTY KIRIM')
+            ->setCellValue('M4', 'QTY TERIMA')
+            ->setCellValue('N4', 'SELISIH')
+            ->setCellValue('O4', 'STATUS REJECT');
+
+        $sheetBaku->freezePane('D5');
+        $sheetBaku->getStyle('A:O')->getAlignment()->setWrapText(true);
+        $sheetBaku->getStyle('A4:O4')->applyFromArray($styleArray_header);
+        $sheetBaku->mergeCells('A2:O2');
+
+        $sheetBaku->getStyle('A2')
+            ->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)
+            ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER)->setWrapText(true);
+
+        $sheetBaku->getColumnDimension('A')->setWidth(16);
+        $sheetBaku->getColumnDimension('B')->setWidth(20);
+        $sheetBaku->getColumnDimension('C')->setWidth(15);
+        $sheetBaku->getColumnDimension('D')->setWidth(27);
+        $sheetBaku->getColumnDimension('E')->setWidth(25);
+        $sheetBaku->getColumnDimension('F')->setWidth(25);
+        $sheetBaku->getColumnDimension('G')->setWidth(35);
+        $sheetBaku->getColumnDimension('H')->setWidth(35);
+        $sheetBaku->getColumnDimension('I')->setWidth(60);
+        $sheetBaku->getColumnDimension('J')->setWidth(13);
+        $sheetBaku->getColumnDimension('K')->setWidth(15);
+        $sheetBaku->getColumnDimension('L')->setWidth(15);
+        $sheetBaku->getColumnDimension('M')->setWidth(15);
+        $sheetBaku->getColumnDimension('N')->setWidth(15);
+        $sheetBaku->getColumnDimension('O')->setWidth(18);
+
+        $sheetBaku->getStyle('A4:O4')->getFont()->setName('Arial Narrow')->setSize('12')->setBold(true);
+        $sheetBaku->getStyle('A4:O4')->getProtection()->setLocked(\PhpOffice\PhpSpreadsheet\Style\Protection::PROTECTION_UNPROTECTED);
+
+        for ($i = 0; $i < 15; $i++) {
+            $sheetBaku->getStyle($indexs[$i] . '4')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
+                ->getStartColor()->setARGB('C5D9F1');
+            $sheetBaku->getStyle($indexs[$i] . '4')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
+                ->getEndColor()->setARGB('C5D9F1');
+
+            $sheetBaku->getStyle($indexs[$i] . '4')
+                ->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)
+                ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER)->setWrapText(true);
+
+            $sheetBaku->getStyle($indexs[$i] . '4')->applyFromArray($styleArray_header);
+        }
+
+        $ixBaku = 5;
+        $startRowBaku = $ixBaku;
+        $lengthBaku = $ixBaku;
+
+        if (!empty($resultsBaku)) {
+            $lengthBaku += count($resultsBaku);
+        }
+
+        for ($xx = 0; $xx < count($resultsBaku); $xx++) {
+            $r = $resultsBaku[$xx];
+
+            $selisih = $r->qty - $r->qty_terima;
+            $tipeStr = ($r->tipe === 'PERBAIKAN' || $r->print_type == 2 || $r->print_type == '2') ? 'PERBAIKAN' : 'PRODUKSI';
+            $perusahaanStr = !empty($r->perusahaan) ? $r->perusahaan : ((int)($r->id_perusahaan ?? 1) === 2 ? 'Citra Knitt' : 'PT Citra Jaya Kniting');
+            $isRejectStr = (!empty($r->is_reject) && $r->is_reject == 1) ? 'REJECT' : '-';
+
+            $sheetBaku->setCellValue('A' . $ixBaku, !empty($r->kode) ? $r->kode : "-")
+                ->setCellValue('B' . $ixBaku, !empty($r->tgl_transaksi) ? formatTanggalIndonesia(date('Y-m-d', strtotime(str_replace('/', '-', $r->tgl_transaksi)))) : "-")
+                ->setCellValue('C' . $ixBaku, $tipeStr)
+                ->setCellValue('D' . $ixBaku, !empty($r->buyer) ? $r->buyer : "-")
+                ->setCellValue('E' . $ixBaku, !empty($r->style) ? $r->style : "-")
+                ->setCellValue('F' . $ixBaku, $perusahaanStr)
+                ->setCellValue('G' . $ixBaku, !empty($r->proses) ? $r->proses : '-')
+                ->setCellValue('H' . $ixBaku, !empty($r->nama_operator) ? $r->nama_operator : '-')
+                ->setCellValue('I' . $ixBaku, !empty($r->color) ? $r->color : '-')
+                ->setCellValue('J' . $ixBaku, !empty($r->kode_ukuran) ? $r->kode_ukuran : '-')
+                ->setCellValue('K' . $ixBaku, !empty($r->qty_ref) ? $r->qty_ref : 0)
+                ->setCellValue('L' . $ixBaku, !empty($r->qty) ? $r->qty : 0)
+                ->setCellValue('M' . $ixBaku, !empty($r->qty_terima) ? $r->qty_terima : 0)
+                ->setCellValue('N' . $ixBaku, !empty($selisih) ? $selisih : 0)
+                ->setCellValue('O' . $ixBaku, $isRejectStr);
+
+            $sheetBaku->getStyle('A' . $ixBaku . ':O' . $ixBaku)->applyFromArray($stylexArray);
+            $sheetBaku->getStyle('C' . $ixBaku)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+            $sheetBaku->getStyle('O' . $ixBaku)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+
+            $ixBaku++;
+        }
+
+        $sheetBaku->setCellValue('A' . $lengthBaku, "Total");
+        $sheetBaku->mergeCells('A' . $lengthBaku . ':J' . $lengthBaku);
+        $sheetBaku->getStyle('A' . $lengthBaku . ':O' . $lengthBaku)->applyFromArray($stylexArrayFooter);
+
+        if (!empty($resultsBaku)) {
+            $sheetBaku->setCellValue('K' . $lengthBaku, '=SUM(K' . $startRowBaku . ':K' . ($lengthBaku - 1) . ')');
+            $sheetBaku->setCellValue('L' . $lengthBaku, '=SUM(L' . $startRowBaku . ':L' . ($lengthBaku - 1) . ')');
+            $sheetBaku->setCellValue('M' . $lengthBaku, '=SUM(M' . $startRowBaku . ':M' . ($lengthBaku - 1) . ')');
+            $sheetBaku->setCellValue('N' . $lengthBaku, '=SUM(N' . $startRowBaku . ':N' . ($lengthBaku - 1) . ')');
+        } else {
+            $sheetBaku->setCellValue('K' . $lengthBaku, 0);
+            $sheetBaku->setCellValue('L' . $lengthBaku, 0);
+            $sheetBaku->setCellValue('M' . $lengthBaku, 0);
+            $sheetBaku->setCellValue('N' . $lengthBaku, 0);
+        }
+
         $sheets->setActiveSheetIndex(0);
         $writer = new Xlsx($sheets);
         

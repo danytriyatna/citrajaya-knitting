@@ -53,6 +53,9 @@ class LaporanStockCard extends BaseController
         $resTahun = $this->mLaporan->getTahun();
         $resBulan = $this->mLaporan->getBulan();
 
+        $userPerusahaan = !empty($this->currentUser->id_perusahaan) ? (int)$this->currentUser->id_perusahaan : (int)session()->get('id_perusahaan');
+        $this->data['user_perusahaan'] = !empty($userPerusahaan) ? $userPerusahaan : 1;
+
         $this->data['gudang']    = $resDataGudang;
         $this->data['tahun']    = $resTahun;
         $this->data['bulan']    = $resBulan;

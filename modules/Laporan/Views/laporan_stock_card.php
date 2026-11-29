@@ -61,7 +61,7 @@
             <div class="col-sm-4">
               <div class="form-group m-b-0">
                 <label class="control-label text-left text-md-right" for="filter_penguji">Gudang</label>
-                <select id="filter_gudang" name="filter_gudang" class="form-select select2" data-placeholder="-- Pilih Warehouse --">
+                <select id="filter_gudang" name="filter_gudang" class="form-select select2" data-placeholder="-- Pilih Warehouse --" data-user-perusahaan="<?= !empty($user_perusahaan) ? (int)$user_perusahaan : 1 ?>">
                   <option value="">Semua Gudang</option>
                   <?php foreach ($gudang as $item) : ?>
                     <option value="<?= $item->id ?>"><?= $item->nama_gudang ?></option>

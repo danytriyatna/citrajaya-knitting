@@ -289,8 +289,14 @@ $("#btn-reset").click(function () {
   const selectGudang = document.getElementById("filter_gudang");
   let defaultGudangVal = "";
   if (selectGudang) {
-    let optUtama = Array.from(selectGudang.options).find(opt => opt.text.trim().toLowerCase() === "gudang utama" || opt.value == "1");
-    if (optUtama) defaultGudangVal = optUtama.value;
+    let userPerusahaan = parseInt($(selectGudang).attr("data-user-perusahaan")) || 1;
+    let optTarget = null;
+    if (userPerusahaan === 2) {
+      optTarget = Array.from(selectGudang.options).find(opt => opt.text.trim().toUpperCase() === "CITRA KNITT" || opt.value == "60");
+    } else {
+      optTarget = Array.from(selectGudang.options).find(opt => opt.text.trim().toLowerCase() === "gudang utama" || opt.value == "1");
+    }
+    if (optTarget) defaultGudangVal = optTarget.value;
   }
 
   const selectJenisBarang = document.getElementById("filter_jenis_barang");
@@ -403,11 +409,19 @@ document.addEventListener("DOMContentLoaded", function () {
   const selectBulan = document.getElementById("filter_bulan");
   const selectTahun = document.getElementById("filter_tahun");
 
-  // Set Gudang Utama sebagai default
+  // Set default gudang berdasarkan perusahaan user login:
+  // Jika Perusahaan ID 2 (Citra Knitt) -> Default: CITRA KNITT
+  // Jika Perusahaan ID 1 / lainnya -> Default: Gudang Utama
   if (selectGudang) {
-    let optUtama = Array.from(selectGudang.options).find(opt => opt.text.trim().toLowerCase() === "gudang utama" || opt.value == "1");
-    if (optUtama) {
-      $(selectGudang).val(optUtama.value).trigger("change");
+    let userPerusahaan = parseInt($(selectGudang).attr("data-user-perusahaan")) || 1;
+    let optTarget = null;
+    if (userPerusahaan === 2) {
+      optTarget = Array.from(selectGudang.options).find(opt => opt.text.trim().toUpperCase() === "CITRA KNITT" || opt.value == "60");
+    } else {
+      optTarget = Array.from(selectGudang.options).find(opt => opt.text.trim().toLowerCase() === "gudang utama" || opt.value == "1");
+    }
+    if (optTarget) {
+      $(selectGudang).val(optTarget.value).trigger("change");
     }
   }
 

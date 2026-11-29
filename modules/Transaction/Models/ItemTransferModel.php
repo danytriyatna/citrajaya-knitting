@@ -2444,7 +2444,7 @@ class ItemTransferModel extends \App\Models\PrModel
     {
         $db = $this->db;
 
-        // Subquery T: Agregasi Transfer Kirim ke CMT (bukan retur balik ke gudang pabrik)
+        // Subquery T: Agregasi Transfer Kirim ke CMT (bukan transfer kembali dari CMT ke gudang pabrik)
         $subTrf = $db->table('trans_barang_trf_so_det tbtsd')
             ->join('trans_barang_trf_header tbth', 'tbth.id = tbtsd.id_header', 'inner')
             ->join('ref_gudang rg_asal', 'rg_asal.id = tbth.id_gudang_asal', 'left')
@@ -2516,62 +2516,6 @@ class ItemTransferModel extends \App\Models\PrModel
 
         $sqlTrf = $subTrf->getCompiledSelect(false);
 
-        // Subquery R: Agregasi Transfer Retur (dari CMT kembali ke Gudang Pabrik)
-        $subRetur = $db->table('trans_barang_trf_so_det tbtsd')
-            ->join('trans_barang_trf_header tbth', 'tbth.id = tbtsd.id_header', 'inner')
-            ->join('ref_gudang rg_asal', 'rg_asal.id = tbth.id_gudang_asal', 'left')
-            ->join('ref_gudang rg_tujuan', 'rg_tujuan.id = tbth.id_gudang_tujuan', 'left')
-            ->join('trans_sales_order tso', 'tso.kode_sales_order = tbtsd.kode_sales_order', 'left')
-            ->join('trans_sample ts', 'ts.kode_sample = tbtsd.kode_sales_order', 'left')
-            ->select([
-                "COALESCE(tbth.id_cmt, rg_asal.id_cmt, 0) AS id_cmt",
-                "COALESCE(tbth.id_proses, 0) AS id_proses",
-                "COALESCE(rg_tujuan.id_perusahaan, tbth.id_perusahaan, 1) AS id_perusahaan",
-                "tbtsd.kode_sales_order",
-                "COALESCE(tbtsd.color, '-') AS color",
-                "COALESCE(tbtsd.kode_ukuran, '-') AS kode_ukuran",
-                "SUM(tbtsd.qty) AS qty_retur"
-            ])
-            ->where('tbth.status', 1)
-            ->where('tbth.active', 1)
-            ->where('rg_asal.tipe', 2)
-            ->where('rg_tujuan.tipe', 1);
-
-        if (!empty($from_date) && !empty($to_date)) {
-            $subRetur->groupStart()
-                ->groupStart()
-                    ->where('tso.tgl_transaksi >=', $from_date)
-                    ->where('tso.tgl_transaksi <=', $to_date)
-                ->groupEnd()
-                ->orGroupStart()
-                    ->where('ts.tgl_transaksi >=', $from_date)
-                    ->where('ts.tgl_transaksi <=', $to_date)
-                ->groupEnd()
-            ->groupEnd();
-        }
-
-        if (!empty($id_perusahaan) && $id_perusahaan !== 'all') {
-            if ($id_perusahaan == 1) {
-                $subRetur->groupStart()
-                    ->where('rg_tujuan.id_perusahaan', 1)
-                    ->orWhere('rg_tujuan.id_perusahaan IS NULL')
-                ->groupEnd();
-            } else {
-                $subRetur->where('rg_tujuan.id_perusahaan', $id_perusahaan);
-            }
-        }
-
-        $subRetur->groupBy([
-            "COALESCE(tbth.id_cmt, rg_asal.id_cmt, 0)",
-            "COALESCE(tbth.id_proses, 0)",
-            "COALESCE(rg_tujuan.id_perusahaan, tbth.id_perusahaan, 1)",
-            "tbtsd.kode_sales_order",
-            "tbtsd.color",
-            "tbtsd.kode_ukuran"
-        ]);
-
-        $sqlRetur = $subRetur->getCompiledSelect(false);
-
         // Subquery M: Agregasi Penerimaan (BTM) per SO, Color, Ukuran, CMT, Proses, Perusahaan
         $subBtm = $db->table('trans_barang_masuk_produksi tbmp')
             ->join('trans_barang_header tbh', 'tbh.id = tbmp.id_header', 'inner')
@@ -2614,7 +2558,7 @@ class ItemTransferModel extends \App\Models\PrModel
 
         $sqlBtm = $subBtm->getCompiledSelect(false);
 
-        // Gabungkan Kirim (t), Retur (r), dan BTM (m)
+        // Gabungkan Kirim (t) dan BTM (m)
         $finalQuery = "
             SELECT 
                 t.id_cmt,
@@ -2631,18 +2575,9 @@ class ItemTransferModel extends \App\Models\PrModel
                 t.qty_transfer_normal,
                 t.qty_reject,
                 t.qty_transfer_total,
-                COALESCE(r.qty_retur, 0) AS qty_retur,
-                (t.qty_transfer_normal - COALESCE(r.qty_retur, 0)) AS qty_transfer_net,
                 COALESCE(m.qty_terima, 0) AS qty_terima,
-                ((t.qty_transfer_normal - COALESCE(r.qty_retur, 0)) - COALESCE(m.qty_terima, 0)) AS qty_sisa
+                (t.qty_transfer_normal - COALESCE(m.qty_terima, 0)) AS qty_sisa
             FROM ({$sqlTrf}) t
-            LEFT JOIN ({$sqlRetur}) r 
-                ON r.id_cmt = t.id_cmt
-                AND r.id_proses = t.id_proses
-                AND r.id_perusahaan = t.id_perusahaan
-                AND r.kode_sales_order = t.kode_sales_order
-                AND r.color = t.color
-                AND r.kode_ukuran = t.kode_ukuran
             LEFT JOIN ({$sqlBtm}) m 
                 ON m.id_cmt = t.id_cmt
                 AND m.id_proses = t.id_proses

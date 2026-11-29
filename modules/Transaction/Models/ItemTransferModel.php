@@ -1631,7 +1631,6 @@ class ItemTransferModel extends \App\Models\PrModel
             "0 AS qty_ref",
             "CASE WHEN NOT (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN tbtd.qty ELSE 0 END AS qty",
             "CASE WHEN (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN tbtd.qty ELSE 0 END AS qty_retur",
-            "0 AS qty_terima",
             "'-' AS is_reject"
         ]);
 
@@ -1686,7 +1685,6 @@ class ItemTransferModel extends \App\Models\PrModel
             'qty_ref',
             'SUM(qty) AS qty',
             'SUM(qty_retur) AS qty_retur',
-            'qty_terima',
             'is_reject'
         ]);
 
@@ -1704,7 +1702,6 @@ class ItemTransferModel extends \App\Models\PrModel
             'kode_ukuran',
             'print_type',
             'qty_ref',
-            'qty_terima',
             'is_reject'
         ]);
 

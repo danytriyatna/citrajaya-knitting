@@ -1400,8 +1400,8 @@ class ItemTransferModel extends \App\Models\PrModel
             'tbth.kode_transaksi',
             'rk.nama AS buyer',
             'tbtsd.style',
-            "COALESCE(rp.nama_perusahaan, CASE WHEN tbth.id_perusahaan = 2 THEN 'Citra Knitt' ELSE 'PT Citra Jaya Kniting' END) AS perusahaan",
-            'COALESCE(tbth.id_perusahaan, 1) AS id_perusahaan',
+            "COALESCE(rp.nama_perusahaan, CASE WHEN COALESCE(g_asal.id_perusahaan, tbth.id_perusahaan, 1) = 2 THEN 'Citra Knitt' ELSE 'PT Citra Jaya Kniting' END) AS perusahaan",
+            'COALESCE(g_asal.id_perusahaan, tbth.id_perusahaan, 1) AS id_perusahaan',
             'jp.nama AS proses',
             'ro.nama_operator',
             'tbtsd.color',
@@ -1514,27 +1514,37 @@ class ItemTransferModel extends \App\Models\PrModel
         ]);
 
         $subBuilder->join('trans_barang_trf_header tbth', 'tbth.id = tbtsd.id_header', 'inner');
+        $subBuilder->join('ref_gudang g_asal', 'g_asal.id = tbth.id_gudang_asal', 'left');
         $subBuilder->join('_jenis_proses_produksi jp', 'jp.id = tbth.id_proses', 'left');
         $subBuilder->join('ref_operator ro', 'ro.id = tbth.id_cmt', 'left');
         $subBuilder->join('trans_sales_order tso', 'tso.kode_sales_order = tbtsd.kode_sales_order', 'left');
         $subBuilder->join('trans_sample ts', 'ts.kode_sample = tbtsd.kode_sales_order', 'left');
         $subBuilder->join('ref_konsumen rk', 'rk.id = tbtsd.id_konsumen', 'inner');
-        $subBuilder->join('ref_perusahaan rp', 'rp.id = tbth.id_perusahaan', 'left');
+        $subBuilder->join('ref_perusahaan rp', 'rp.id = COALESCE(g_asal.id_perusahaan, tbth.id_perusahaan, 1)', 'left');
 
         // 🔴 FILTER TANGGAL DINAMIS
         if ($from_date && $to_date) {
             $subBuilder->groupStart()
-                ->where('tso.tgl_transaksi >=', $from_date)
-                ->where('tso.tgl_transaksi <=', $to_date)
-            ->groupEnd()
-            ->orGroupStart()
-                ->where('ts.tgl_transaksi >=', $from_date)
-                ->where('ts.tgl_transaksi <=', $to_date)
+                ->groupStart()
+                    ->where('tso.tgl_transaksi >=', $from_date)
+                    ->where('tso.tgl_transaksi <=', $to_date)
+                ->groupEnd()
+                ->orGroupStart()
+                    ->where('ts.tgl_transaksi >=', $from_date)
+                    ->where('ts.tgl_transaksi <=', $to_date)
+                ->groupEnd()
             ->groupEnd();
         }
 
-        if (!empty($id_perusahaan)) {
-            $subBuilder->where('tbth.id_perusahaan', $id_perusahaan);
+        if (!empty($id_perusahaan) && $id_perusahaan !== 'all') {
+            if ($id_perusahaan == 1) {
+                $subBuilder->groupStart()
+                    ->where('g_asal.id_perusahaan', 1)
+                    ->orWhere('g_asal.id_perusahaan IS NULL')
+                ->groupEnd();
+            } else {
+                $subBuilder->where('g_asal.id_perusahaan', $id_perusahaan);
+            }
         }
 
         /*
@@ -1588,6 +1598,7 @@ class ItemTransferModel extends \App\Models\PrModel
 
         $subBuilder = $db->table('trans_barang_trf_detail tbtd');
         $subBuilder->join('trans_barang_trf_header tbth', 'tbth.id = tbtd.id_header', 'inner');
+        $subBuilder->join('ref_gudang g_asal', 'g_asal.id = tbth.id_gudang_asal', 'left');
         $subBuilder->join('ref_barang rb', 'rb.id = tbtd.id_barang', 'inner');
         $subBuilder->join('ref_satuan rs', 'rs.id = rb.id_satuan', 'left');
         $subBuilder->join('trans_walkorder two', 'two.kode_walkorder = tbtd.kode_walkorder', 'left');
@@ -1597,7 +1608,7 @@ class ItemTransferModel extends \App\Models\PrModel
         $subBuilder->join('ref_konsumen rk', 'rk.id = COALESCE(two.id_konsumen, tso.id_konsumen, ts.id_konsumen)', 'left');
         $subBuilder->join('_jenis_proses_produksi jpp', 'jpp.id = tbth.id_proses', 'left');
         $subBuilder->join('ref_operator ro', 'ro.id = tbth.id_cmt', 'left');
-        $subBuilder->join('ref_perusahaan rp', 'rp.id = tbth.id_perusahaan', 'left');
+        $subBuilder->join('ref_perusahaan rp', 'rp.id = COALESCE(g_asal.id_perusahaan, tbth.id_perusahaan, 1)', 'left');
 
         $subBuilder->select([
             "COALESCE(two.ref_kode, tbso_agg.kode_sales_order, '-') AS kode",
@@ -1605,8 +1616,8 @@ class ItemTransferModel extends \App\Models\PrModel
             "CASE WHEN tbth.tipe = 2 THEN 'PERBAIKAN' ELSE 'PRODUKSI' END AS tipe",
             "COALESCE(rk.nama, '-') AS buyer",
             "COALESCE(two.keterangan_style, tso.deskripsi, ts.deskripsi, '-') AS style",
-            "COALESCE(rp.nama_perusahaan, CASE WHEN tbth.id_perusahaan = 2 THEN 'Citra Knitt' ELSE 'PT Citra Jaya Kniting' END) AS perusahaan",
-            "COALESCE(tbth.id_perusahaan, 1) AS id_perusahaan",
+            "COALESCE(rp.nama_perusahaan, CASE WHEN COALESCE(g_asal.id_perusahaan, tbth.id_perusahaan, 1) = 2 THEN 'Citra Knitt' ELSE 'PT Citra Jaya Kniting' END) AS perusahaan",
+            "COALESCE(g_asal.id_perusahaan, tbth.id_perusahaan, 1) AS id_perusahaan",
             "COALESCE(jpp.nama, '-') AS proses",
             "COALESCE(ro.nama_operator, '-') AS nama_operator",
             "rb.nama_barang AS color",
@@ -1642,11 +1653,11 @@ class ItemTransferModel extends \App\Models\PrModel
         if (!empty($id_perusahaan) && $id_perusahaan !== 'all') {
             if ($id_perusahaan == 1) {
                 $subBuilder->groupStart()
-                    ->where('tbth.id_perusahaan', 1)
-                    ->orWhere('tbth.id_perusahaan IS NULL')
+                    ->where('g_asal.id_perusahaan', 1)
+                    ->orWhere('g_asal.id_perusahaan IS NULL')
                 ->groupEnd();
             } else {
-                $subBuilder->where('tbth.id_perusahaan', $id_perusahaan);
+                $subBuilder->where('g_asal.id_perusahaan', $id_perusahaan);
             }
         }
 

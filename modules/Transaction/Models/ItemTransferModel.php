@@ -2138,21 +2138,28 @@ class ItemTransferModel extends \App\Models\PrModel
     function get_export_bahan_jadi($from_date = null, $to_date = null, $id_perusahaan = null){
         $builder = $this->db->table("trans_barang_trf_so_det tbtd");
         $builder->join("trans_barang_trf_header tbth", "tbth.id = tbtd.id_header", "inner");
-        $builder->join("ref_perusahaan rp", "rp.id = tbth.id_perusahaan", "left");
-        $builder->join("_jenis_proses_produksi jpp", "jpp.id = tbth.id_proses", "left");
-        $builder->join("ref_operator ro", "ro.id = tbth.id_cmt", "left");
         $builder->join("ref_gudang rg", "rg.id = tbth.id_gudang_asal", "left");
         $builder->join("ref_gudang rg2", "rg2.id = tbth.id_gudang_tujuan", "left");
+        $builder->join("ref_perusahaan rp", "rp.id = COALESCE(rg.id_perusahaan, tbth.id_perusahaan, 1)", "left");
+        $builder->join("_jenis_proses_produksi jpp", "jpp.id = tbth.id_proses", "left");
+        $builder->join("ref_operator ro", "ro.id = tbth.id_cmt", "left");
 
-        $builder->select("tbth.kode_transaksi, tbth.tanggal, COALESCE(rp.nama_perusahaan, CASE WHEN tbth.id_perusahaan = 2 THEN 'Citra Knitt' ELSE 'PT Citra Jaya Kniting' END) as perusahaan, COALESCE(tbth.id_perusahaan, 1) as id_perusahaan, COALESCE(tbtd.print_type, 1) as print_type, rg.nama_gudang as gudang_asal, rg2.nama_gudang as gudang_tujuan, 
+        $builder->select("tbth.kode_transaksi, tbth.tanggal, COALESCE(rp.nama_perusahaan, CASE WHEN COALESCE(rg.id_perusahaan, tbth.id_perusahaan, 1) = 2 THEN 'Citra Knitt' ELSE 'PT Citra Jaya Kniting' END) as perusahaan, COALESCE(rg.id_perusahaan, tbth.id_perusahaan, 1) as id_perusahaan, COALESCE(tbtd.print_type, 1) as print_type, rg.nama_gudang as gudang_asal, rg2.nama_gudang as gudang_tujuan, 
                         jpp.nama as proses, ro.nama_operator, tbtd.kode_sales_order, tbtd.style, tbtd.color, tbtd.kode_ukuran, 
                         tbtd.qty, tbtd.keterangan, COALESCE(tbtd.is_reject, 0) as is_reject");
 
         $builder->where('tbth.active', 1);
 
         $builder->where("tbth.tanggal BETWEEN '$from_date' AND '$to_date'");
-        if (!empty($id_perusahaan)) {
-            $builder->where('tbth.id_perusahaan', $id_perusahaan);
+        if (!empty($id_perusahaan) && $id_perusahaan !== 'all') {
+            if ($id_perusahaan == 1) {
+                $builder->groupStart()
+                    ->where('rg.id_perusahaan', 1)
+                    ->orWhere('rg.id_perusahaan IS NULL')
+                ->groupEnd();
+            } else {
+                $builder->where('rg.id_perusahaan', $id_perusahaan);
+            }
         }
         $builder->orderBy("tbth.tanggal", "asc");
         
@@ -2163,22 +2170,29 @@ class ItemTransferModel extends \App\Models\PrModel
     function get_export_bahan_baku($from_date = null, $to_date = null, $id_perusahaan = null){
         $builder = $this->db->table("trans_barang_trf_detail tbtd");
         $builder->join("trans_barang_trf_header tbth", "tbth.id = CAST(tbtd.id_header AS INTEGER)", "inner");
-        $builder->join("ref_perusahaan rp", "rp.id = tbth.id_perusahaan", "left");
-        $builder->join("_jenis_proses_produksi jpp", "jpp.id = tbth.id_proses", "left");
-        $builder->join("ref_operator ro", "ro.id = tbth.id_cmt", "left");
         $builder->join("ref_gudang rg", "rg.id = tbth.id_gudang_asal", "left");
         $builder->join("ref_gudang rg2", "rg2.id = tbth.id_gudang_tujuan", "left");
+        $builder->join("ref_perusahaan rp", "rp.id = COALESCE(rg.id_perusahaan, tbth.id_perusahaan, 1)", "left");
+        $builder->join("_jenis_proses_produksi jpp", "jpp.id = tbth.id_proses", "left");
+        $builder->join("ref_operator ro", "ro.id = tbth.id_cmt", "left");
         $builder->join("ref_barang rb", "rb.id = tbtd.id_barang", "inner");
         $builder->join("ref_satuan rs", "rs.id = rb.id_satuan", "inner");
 
-        $builder->select("tbth.kode_transaksi, tbth.tanggal, COALESCE(rp.nama_perusahaan, CASE WHEN tbth.id_perusahaan = 2 THEN 'Citra Knitt' ELSE 'PT Citra Jaya Kniting' END) as perusahaan, COALESCE(tbth.id_perusahaan, 1) as id_perusahaan, rg.nama_gudang as gudang_asal, rg2.nama_gudang as gudang_tujuan, 
+        $builder->select("tbth.kode_transaksi, tbth.tanggal, COALESCE(rp.nama_perusahaan, CASE WHEN COALESCE(rg.id_perusahaan, tbth.id_perusahaan, 1) = 2 THEN 'Citra Knitt' ELSE 'PT Citra Jaya Kniting' END) as perusahaan, COALESCE(rg.id_perusahaan, tbth.id_perusahaan, 1) as id_perusahaan, rg.nama_gudang as gudang_asal, rg2.nama_gudang as gudang_tujuan, 
                         jpp.nama as proses, ro.nama_operator, rb.kode_barang, rb.nama_barang, tbtd.qty, rs.nama_satuan, tbtd.lot_no, tbtd.keterangan");
 
         $builder->where('tbth.active', 1);
 
         $builder->where("tbth.tanggal BETWEEN '$from_date' AND '$to_date'");
-        if (!empty($id_perusahaan)) {
-            $builder->where('tbth.id_perusahaan', $id_perusahaan);
+        if (!empty($id_perusahaan) && $id_perusahaan !== 'all') {
+            if ($id_perusahaan == 1) {
+                $builder->groupStart()
+                    ->where('rg.id_perusahaan', 1)
+                    ->orWhere('rg.id_perusahaan IS NULL')
+                ->groupEnd();
+            } else {
+                $builder->where('rg.id_perusahaan', $id_perusahaan);
+            }
         }
         $builder->orderBy("tbth.tanggal", "asc");
         

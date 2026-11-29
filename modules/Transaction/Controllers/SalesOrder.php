@@ -299,35 +299,23 @@ class SalesOrder extends BaseController
         }
       }
       $detail = $finalDetail;
+      if (!empty($detail)) {
+        $detail = $this->enrichDetailWithActiveTransfers(decrypt($soId), $detail);
+      }
     }
 
     return $this->response->setJSON(array("data" => $detail, "ukuran" => $dtUkuran));
   }
 
-  function detail($id)
+  /**
+   * Lengkapi tiap baris detail SO dengan informasi Surat Jalan Transfer aktif (has_trf, trf_codes, total_trf_qty).
+   */
+  private function enrichDetailWithActiveTransfers($soId, $detail)
   {
-    $id = decrypt($id);
-    $results = $this->mSalesOrder->getData($id);
-    $status = $results->status == 1 ? "Draft" : "Approved";
-
-    $sampleUkuran = [];
-    if (!empty($results->id_sample)) {
-      $sampleUkuran = $this->mSample->getUkuranTrans(['use' => 1, 'id_sample' => $results->id_sample]);
+    if (empty($detail) || empty($soId)) {
+      return $detail;
     }
-    $soUkuran = $this->mSalesOrder->getUkuranTrans(['use' => 1, 'id_sales_order' => $id]);
-    $mergedUkuranMap = [];
-    foreach ($sampleUkuran as $uk) {
-      $mergedUkuranMap[$uk->key_ukuran] = $uk;
-    }
-    foreach ($soUkuran as $uk) {
-      $mergedUkuranMap[$uk->key_ukuran] = $uk;
-    }
-    $dtUkuran = array_values($mergedUkuranMap);
-
-    $detail = (!empty($dtUkuran)) ? $this->mSalesOrder->getDataDetailSalesOrder_crostab($results->id, $dtUkuran) : [];
-
-    // Map active transfers to each detail line
-    $activeTrfs = $this->mSalesOrder->getActiveTransfersForSo($results->id);
+    $activeTrfs = $this->mSalesOrder->getActiveTransfersForSo($soId);
     $trfByDetId = [];
     $trfByColor = [];
     foreach ($activeTrfs as $at) {
@@ -367,6 +355,32 @@ class SalesOrder extends BaseController
       }
     }
     unset($row);
+
+    return $detail;
+  }
+
+  function detail($id)
+  {
+    $id = decrypt($id);
+    $results = $this->mSalesOrder->getData($id);
+    $status = $results->status == 1 ? "Draft" : "Approved";
+
+    $sampleUkuran = [];
+    if (!empty($results->id_sample)) {
+      $sampleUkuran = $this->mSample->getUkuranTrans(['use' => 1, 'id_sample' => $results->id_sample]);
+    }
+    $soUkuran = $this->mSalesOrder->getUkuranTrans(['use' => 1, 'id_sales_order' => $id]);
+    $mergedUkuranMap = [];
+    foreach ($sampleUkuran as $uk) {
+      $mergedUkuranMap[$uk->key_ukuran] = $uk;
+    }
+    foreach ($soUkuran as $uk) {
+      $mergedUkuranMap[$uk->key_ukuran] = $uk;
+    }
+    $dtUkuran = array_values($mergedUkuranMap);
+
+    $detail = (!empty($dtUkuran)) ? $this->mSalesOrder->getDataDetailSalesOrder_crostab($results->id, $dtUkuran) : [];
+    $detail = $this->enrichDetailWithActiveTransfers($results->id, $detail);
 
     $build_array =  array(
       "id"   => encrypt($results->id),

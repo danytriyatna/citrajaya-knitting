@@ -1630,8 +1630,7 @@ class ItemTransferModel extends \App\Models\PrModel
             "COALESCE(tbth.tipe, 1) AS print_type",
             "0 AS qty_ref",
             "CASE WHEN NOT (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN tbtd.qty ELSE 0 END AS qty",
-            "CASE WHEN (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN tbtd.qty ELSE 0 END AS qty_retur",
-            "'-' AS is_reject"
+            "CASE WHEN (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN tbtd.qty ELSE 0 END AS qty_retur"
         ]);
 
         $subBuilder->where('tbth.status', 1);
@@ -1684,8 +1683,7 @@ class ItemTransferModel extends \App\Models\PrModel
             'print_type',
             'qty_ref',
             'SUM(qty) AS qty',
-            'SUM(qty_retur) AS qty_retur',
-            'is_reject'
+            'SUM(qty_retur) AS qty_retur'
         ]);
 
         $builder->groupBy([
@@ -1701,8 +1699,7 @@ class ItemTransferModel extends \App\Models\PrModel
             'color',
             'kode_ukuran',
             'print_type',
-            'qty_ref',
-            'is_reject'
+            'qty_ref'
         ]);
 
         $builder->orderBy('tgl_transaksi', 'ASC');

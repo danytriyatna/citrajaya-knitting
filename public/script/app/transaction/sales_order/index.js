@@ -379,7 +379,7 @@ $(document).ready(function () {
 
             aksi = `<button type="button" ${editButton == true ? '' : 'hidden'} class="btn btn-sm btn-warning text-dark edit" data-id="${data.id}"> <i class="fa fa-edit"></i> Edit</button>
                 <button type="button" class="btn btn-sm btn-dark close-so" data-id="${data.id}" data-so="${data.kode_sales_order}" title="Tutup / Close Sales Order"><i class="fa fa-lock"></i> Close SO</button>
-                <button hidden type="button" class="btn btn-sm btn-danger delete" data-id="${data.id}"> <i class="fa fa-trash"></i> Hapus</button>
+                <button type="button" ${deleteButton == true ? '' : 'hidden'} class="btn btn-sm btn-danger delete" data-id="${data.id}"> <i class="fa fa-trash"></i> Hapus</button>
                 <button type="button" ${printButton == true ? '' : 'hidden'} class="btn btn-sm btn-info print" data-id="${data.id}"> <i class="fa fa-print"></i> Cetak</button>`;
         }
 
@@ -465,7 +465,32 @@ $(document).ready(function () {
                         cancelButtonText: 'Batal'
                     }).then((result) => {
                         if (result.isConfirmed) {
-                            window.location.replace(baseUrl + "/trans/sales-order/delete/list/" + data.id);
+                            $.ajax({
+                                url: baseUrl + "/trans/sales-order/delete/list/" + data.id,
+                                type: 'GET',
+                                dataType: 'json',
+                                success: function (res) {
+                                    if (res && res.status) {
+                                        Swal.fire({
+                                            icon: 'success',
+                                            title: 'Berhasil',
+                                            text: res.message,
+                                            timer: 1800,
+                                            showConfirmButton: false
+                                        });
+                                        dtList.setData();
+                                    } else {
+                                        Swal.fire({
+                                            icon: 'warning',
+                                            title: 'Tidak Dapat Dihapus',
+                                            text: (res && res.message) ? res.message : 'Gagal menghapus Sales Order.'
+                                        });
+                                    }
+                                },
+                                error: function () {
+                                    Swal.fire({ icon: 'error', title: 'Error', text: 'Terjadi kesalahan saat menghapus Sales Order.' });
+                                }
+                            });
                         }
                     });
                 });

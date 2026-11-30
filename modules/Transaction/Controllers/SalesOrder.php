@@ -1524,8 +1524,13 @@ class SalesOrder extends BaseController
 
   public function deleteList($id = NULL)
   {
+    $isAjax = $this->request->isAJAX();
     if (!$this->auth->loggedIn() or !$this->_delete) {
-      $this->session->setFlashdata('err', 'Anda tidak memiliki akses untuk menghapus data.');
+      $msg = 'Anda tidak memiliki akses untuk menghapus data.';
+      if ($isAjax) {
+        return $this->response->setJSON(['status' => false, 'message' => $msg]);
+      }
+      $this->session->setFlashdata('err', $msg);
       return redirect()->to($this->urlv);
     }
     if ($id != null && $id != "") {
@@ -1534,34 +1539,47 @@ class SalesOrder extends BaseController
 
     $id = (int)$id;
 
-    // Validasi proteksi transfer: jika Sales Order memiliki transfer aktif, tidak boleh dihapus
+    // 1. Validasi proteksi transfer aktif
     $soTrfs = $this->mSalesOrder->getActiveTransfersForSo($id);
     if (!empty($soTrfs)) {
       $trfCodes = array_values(array_unique(array_column($soTrfs, 'kode_transaksi')));
       $codesStr = implode(', ', $trfCodes);
-      $this->session->setFlashdata('err', "Sales Order ini tidak dapat dihapus karena sudah ada transfer aktif: [{$codesStr}]. Silakan batalkan/cancel transfer terlebih dahulu.");
+      $msg = "Sales Order ini tidak dapat dihapus karena sudah ada Transfer aktif: [{$codesStr}]. Silakan batalkan/cancel transfer terlebih dahulu.";
+      if ($isAjax) {
+        return $this->response->setJSON(['status' => false, 'message' => $msg]);
+      }
+      $this->session->setFlashdata('err', $msg);
       return redirect()->to($this->urlv);
     }
 
-    $msg    = "Data gagal dihapus !";
-    $status = false;
-    $this->db->transBegin();
-    $res = $this->mSalesOrder->deleteRecord($this->mSalesOrder->table, 'id', $id);
-
-    $arrDelete['id_sales_order'] = $id;
-    $this->mSalesOrder->deleteRecordMultipleColumn("trans_sales_order_det", $arrDelete);
-    $this->mSalesOrder->deleteRecordMultipleColumn("trans_sales_order_ukuran", $arrDelete);
-    if ($this->db->transStatus() === FALSE) {
-      $this->session->setFlashdata('err', $this->db->error()['message']);
-      $this->db->transRollback();
-    } else {
-      $this->db->transCommit();
-      if ($res) {
-        $this->mcommon->setLog($this->currentUser->user_id, $this->MOD_ALIAS, $id, "SalesOrder Dihapus");
-        $this->session->setFlashdata('message', "SalesOrder berhasil dihapus");
-      } else {
-        $this->session->setFlashdata('err', "SalesOrder gagal dihapus");
+    // 2. Validasi proteksi BTM aktif
+    $soBtms = $this->mSalesOrder->getActiveBtmForSo($id);
+    if (!empty($soBtms)) {
+      $btmCodes = array_values(array_unique(array_column($soBtms, 'kode_transaksi')));
+      $codesStr = implode(', ', $btmCodes);
+      $msg = "Sales Order ini tidak dapat dihapus karena sudah ada BTM aktif: [{$codesStr}]. Silakan batalkan/cancel BTM terlebih dahulu.";
+      if ($isAjax) {
+        return $this->response->setJSON(['status' => false, 'message' => $msg]);
       }
+      $this->session->setFlashdata('err', $msg);
+      return redirect()->to($this->urlv);
+    }
+
+    // 3. Soft delete SO + cascade soft-delete WO & Produksi terkait
+    $res = $this->mSalesOrder->softDeleteSoWithCascade($id, $this->currentUser->user_id ?? null);
+    if ($res) {
+      $this->mcommon->setLog($this->currentUser->user_id, $this->MOD_ALIAS, $id, "SalesOrder Dihapus (Soft Delete + Cascade WO/Produksi)");
+      $msg = "Sales Order (beserta WO & Produksi terkait jika ada) berhasil dihapus!";
+      if ($isAjax) {
+        return $this->response->setJSON(['status' => true, 'message' => $msg]);
+      }
+      $this->session->setFlashdata('message', $msg);
+    } else {
+      $msg = "Sales Order gagal dihapus!";
+      if ($isAjax) {
+        return $this->response->setJSON(['status' => false, 'message' => $msg]);
+      }
+      $this->session->setFlashdata('err', $msg);
     }
     return redirect()->to($this->urlv);
   }

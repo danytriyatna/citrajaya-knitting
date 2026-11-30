@@ -1439,30 +1439,30 @@ class SalesOrderModel extends \App\Models\PrModel
     function generete_kode()
     {
         $kd = "SOD";
-        $builder = $this->db->table($this->table . ' a');
-        $builder->select('LEFT(kode_sales_order, 7) AS tgl, RIGHT( kode_sales_order, 4 ) AS kode ');
+        $prefix = $kd . date('y') . date('m');
+        $rows = $this->db->table($this->table . ' a')
+            ->select('a.kode_sales_order')
+            ->where('a.active', 1)
+            ->like('a.kode_sales_order', $prefix, 'after')
+            ->get()->getResultArray();
 
-        $builder->orderBy('a.id', "DESC");
-        $builder->limit(1);
-        $query = $builder->get()->getRow();
-
-        if ($query != NULL) {
-            if ($query->tgl == $kd . date('y') . date('m')) {     //cek dulu apakah ada sudah ada tahun dan bulan di tabel.   
-                //jika tahun dan bulan ternyata sudah ada.      
-                // $data = $query->row();
-                $kode = intval($query->kode) + 1;
-            } else {
-                //jika tahun dan belum ada      
-                $kode = 1;
+        $usedNums = [];
+        foreach ($rows as $r) {
+            $suffix = substr($r['kode_sales_order'], strlen($prefix));
+            if (is_numeric($suffix) && (int)$suffix > 0) {
+                $usedNums[(int)$suffix] = true;
             }
-        } else {
-            $kode = 1;
         }
 
-        $kodemax = str_pad($kode, 5, "0", STR_PAD_LEFT); // angka 3 menunjukkan jumlah digit angka 0
-        $kodejadi = $kd . date('y') . date('m') . $kodemax;
+        $kode = 1;
+        while (isset($usedNums[$kode])) {
+            $kode++;
+        }
 
-        // hasilnya SOD24100001 dst.
+        $kodemax = str_pad($kode, 5, "0", STR_PAD_LEFT);
+        $kodejadi = $prefix . $kodemax;
+
+        // hasilnya SOD241000001 dst.
         return $kodejadi;
     }
 
@@ -1725,5 +1725,69 @@ class SalesOrderModel extends \App\Models\PrModel
             ->get()->getResultArray();
 
         return $transfers;
+    }
+
+    /**
+     * Ambil daftar BTM aktif (Draft / Approved) yang terhubung ke Sales Order ini.
+     */
+    public function getActiveBtmForSo($soId)
+    {
+        $so = $this->db->table('trans_sales_order')->select('kode_sales_order')->where('id', (int)$soId)->get()->getRow();
+        if (!$so) return [];
+
+        return $this->db->table('trans_barang_masuk_produksi tbmp')
+            ->select('tbh.kode_transaksi, tbh.status')
+            ->join('trans_barang_header tbh', 'tbh.id = tbmp.id_header')
+            ->where('tbmp.kode_sales_order', $so->kode_sales_order)
+            ->whereIn('tbh.status', [0, 1])
+            ->where('COALESCE(tbh.active, 1) = 1')
+            ->groupBy('tbh.kode_transaksi, tbh.status')
+            ->get()->getResultArray();
+    }
+
+    /**
+     * Soft-delete Sales Order beserta Work Order (trans_walkorder) dan Produksi (trans_produksi) terkait.
+     */
+    public function softDeleteSoWithCascade($soId, $userId = null)
+    {
+        $soId = (int)$soId;
+        $now = date('Y-m-d H:i:s');
+        $meta = ['active' => 0, 'updated_at' => $now];
+        if (!empty($userId)) {
+            $meta['updated_by'] = (int)$userId;
+        }
+
+        $this->db->transBegin();
+
+        $this->db->table($this->table)
+            ->where('id', $soId)
+            ->update($meta);
+
+        $woRows = $this->db->table('trans_walkorder')
+            ->select('id')
+            ->where('ref_id', $soId)
+            ->where('tipe_id', 2)
+            ->where('COALESCE(active, 1) = 1')
+            ->get()->getResultArray();
+
+        if (!empty($woRows)) {
+            $woIds = array_map('intval', array_column($woRows, 'id'));
+            $this->db->table('trans_walkorder')
+                ->whereIn('id', $woIds)
+                ->update($meta);
+
+            $this->db->table('trans_produksi')
+                ->whereIn('id_walkorder', $woIds)
+                ->where('COALESCE(active, 1) = 1')
+                ->update($meta);
+        }
+
+        if ($this->db->transStatus() === FALSE) {
+            $this->db->transRollback();
+            return false;
+        }
+
+        $this->db->transCommit();
+        return true;
     }
 }

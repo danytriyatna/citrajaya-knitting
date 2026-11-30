@@ -460,7 +460,6 @@ let dtListSO = new Tabulator("#dt-list-sample", {
     ],
 
     locale: 'id',
-    ajaxURL: "/trans/item-transfer/list-ref",
     ajaxConfig: "POST",
     sortMode: "remote",
     filterMode: "remote",
@@ -853,7 +852,9 @@ selectPerusahaan.on('change', function () {
     updateGudangByPerusahaan(idPrsh, inpIdHeader.val().length === 0);
 
     if (typeof dtListSO !== 'undefined' && dtListSO) {
-        dtListSO.setData();
+        if ($("#modal-so").hasClass("show")) {
+        dtListSO.setData("/trans/item-transfer/list-ref");
+    }
     }
 
     if (!inpNoRefTrf.val()) {
@@ -1574,7 +1575,9 @@ selectKategori.on("change", function (e) {
         }, 200);
     }
 
-    dtListSO.setData();
+    if ($("#modal-so").hasClass("show")) {
+        dtListSO.setData("/trans/item-transfer/list-ref");
+    }
 });
 
 
@@ -1780,7 +1783,7 @@ btnView.click(function () {
 
     const openTransferModal = () => {
         if (typeof dtListSO !== 'undefined' && dtListSO) {
-            dtListSO.setData();
+            dtListSO.setData("/trans/item-transfer/list-ref");
         }
         setTimeout(() => {
             dtListSO.redraw(true);
@@ -2194,7 +2197,9 @@ selectGudang.on('change', function () {
     if (whPrsh && selectPerusahaan.length && selectPerusahaan.val() != whPrsh) {
         selectPerusahaan.val(whPrsh);
         if (typeof dtListSO !== 'undefined' && dtListSO) {
-            dtListSO.setData();
+            if ($("#modal-so").hasClass("show")) {
+        dtListSO.setData("/trans/item-transfer/list-ref");
+    }
         }
         if (!inpNoRefTrf.val() && selectOperator.val() && selectProses.val()) {
             loadDataSo();

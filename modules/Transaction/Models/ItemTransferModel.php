@@ -304,17 +304,15 @@ class ItemTransferModel extends \App\Models\PrModel
                 WHERE d0.id_header = uk.id
             )
             OR uk.id IN (
-                SELECT DISTINCT d.id_header
-                FROM trans_barang_trf_so_det d
-                JOIN trans_barang_trf_header h ON h.id = d.id_header
-                LEFT JOIN ref_gudang g_tuj ON g_tuj.id = h.id_gudang_tujuan
-                JOIN (
+                SELECT UNNEST(t.header_ids)
+                FROM (
                     SELECT
                         COALESCE(tbth.id_cmt, rg_tujuan.id_cmt, 0) AS id_cmt,
                         COALESCE(tbth.id_proses, 0) AS id_proses,
                         tbtsd.kode_sales_order,
                         COALESCE(tbtsd.color, '-') AS color,
                         COALESCE(tbtsd.kode_ukuran, '-') AS kode_ukuran,
+                        ARRAY_AGG(DISTINCT tbth.id) AS header_ids,
                         SUM(CASE WHEN tbtsd.is_reject = 0 OR tbtsd.is_reject IS NULL THEN tbtsd.qty ELSE 0 END) AS qty_trf
                     FROM trans_barang_trf_so_det tbtsd
                     JOIN trans_barang_trf_header tbth ON tbth.id = tbtsd.id_header
@@ -323,11 +321,7 @@ class ItemTransferModel extends \App\Models\PrModel
                       AND tbth.active = 1
                       {$trfCorpCond}
                     GROUP BY 1, 2, 3, 4, 5
-                ) t ON t.id_cmt = COALESCE(h.id_cmt, g_tuj.id_cmt, 0)
-                   AND t.id_proses = COALESCE(h.id_proses, 0)
-                   AND t.kode_sales_order = d.kode_sales_order
-                   AND t.color = COALESCE(d.color, '-')
-                   AND t.kode_ukuran = COALESCE(d.kode_ukuran, '-')
+                ) t
                 LEFT JOIN (
                     SELECT
                         COALESCE(tbh.id_cmt, 0) AS id_cmt,
@@ -348,9 +342,7 @@ class ItemTransferModel extends \App\Models\PrModel
                    AND b.kode_sales_order = t.kode_sales_order
                    AND b.color = t.color
                    AND b.kode_ukuran = t.kode_ukuran
-                WHERE h.status = 1
-                  AND h.active = 1
-                  AND (t.qty_trf - COALESCE(b.qty_btm, 0)) > 0
+                WHERE (t.qty_trf - COALESCE(b.qty_btm, 0)) > 0
             )
         )";
 

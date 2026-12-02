@@ -1746,6 +1746,22 @@ class SalesOrderModel extends \App\Models\PrModel
     }
 
     /**
+     * Ambil daftar Sales Invoice aktif yang terhubung ke Sales Order ini.
+     */
+    public function getActiveInvoicesForSo($soId)
+    {
+        return $this->db->table('trans_invoice_detail tid')
+            ->select('ti.kode_invoice')
+            ->join('trans_invoice ti', 'ti.id = tid.id_invoice')
+            ->where('tid.id_ref', (int)$soId)
+            ->where('tid.tipe_id', 2)
+            ->where('COALESCE(tid.active, 1) = 1')
+            ->where('COALESCE(ti.active, 1) = 1')
+            ->groupBy('ti.kode_invoice')
+            ->get()->getResultArray();
+    }
+
+    /**
      * Soft-delete Sales Order beserta Work Order (trans_walkorder) dan Produksi (trans_produksi) terkait.
      */
     public function softDeleteSoWithCascade($soId, $userId = null)

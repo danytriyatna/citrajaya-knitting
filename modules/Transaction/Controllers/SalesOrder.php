@@ -1565,6 +1565,19 @@ class SalesOrder extends BaseController
       return redirect()->to($this->urlv);
     }
 
+    // 3. Validasi proteksi Sales Invoice aktif
+    $soInvs = $this->mSalesOrder->getActiveInvoicesForSo($id);
+    if (!empty($soInvs)) {
+      $invCodes = array_values(array_unique(array_column($soInvs, 'kode_invoice')));
+      $codesStr = implode(', ', $invCodes);
+      $msg = "Sales Order ini tidak dapat dihapus karena sudah terhubung ke Invoice aktif: [{$codesStr}].";
+      if ($isAjax) {
+        return $this->response->setJSON(['status' => false, 'message' => $msg]);
+      }
+      $this->session->setFlashdata('err', $msg);
+      return redirect()->to($this->urlv);
+    }
+
     // 3. Soft delete SO + cascade soft-delete WO & Produksi terkait
     $res = $this->mSalesOrder->softDeleteSoWithCascade($id, $this->currentUser->user_id ?? null);
     if ($res) {

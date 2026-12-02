@@ -196,6 +196,36 @@ class ReceiveItemModel extends \App\Models\PrModel
                 $id = $this->insertRecordGetid($this->table,  $data);
             }
 
+            $rolledBackSyncItems = [];
+            if ($data['status'] == 1 && !empty($data['rec_no'])) {
+                // Rollback stok trans_lots dan hapus trans_barang lama sebelum insert ulang
+                $oldTransBarangRi = $this->db->table($this->tblTrxBarang)
+                    ->select('id_barang, lot_id, lot_no, pack_id, SUM(jumlah) as jumlah')
+                    ->where('kode_transaksi', $data['rec_no'])
+                    ->groupBy('id_barang, lot_id, lot_no, pack_id')
+                    ->get()->getResult();
+
+                foreach ($oldTransBarangRi as $otb) {
+                    if (!empty($otb->id_barang)) {
+                        $rolledBackSyncItems[] = [
+                            'id_barang' => $otb->id_barang,
+                            'lot_no'    => $otb->lot_no,
+                            'pack_id'   => $otb->pack_id,
+                        ];
+                    }
+                    if (empty($otb->lot_id)) continue;
+                    $this->db->table($this->tblTrxLots)
+                        ->where('id', $otb->lot_id)
+                        ->set('qty', 'qty - ' . (float) $otb->jumlah, false)
+                        ->update();
+                }
+
+                if (!empty($oldTransBarangRi)) {
+                    $this->db->table($this->tblTrxBarang)->where('kode_transaksi', $data['rec_no'])->delete();
+                }
+            }
+
+            if (!empty($detail) && is_array($detail)) {
             foreach ($detail as $key => $rowData) {
                 if ($rowData['id_barang'] != "") {
                     // $idBarang = decrypt($rowData['id_barang']);
@@ -213,35 +243,6 @@ class ReceiveItemModel extends \App\Models\PrModel
                 ];
 
                 $this->insertRecordGetid($this->tblDet, $dataDetail);
-
-                // Hapus dulu baris trans_barang lama utk dokumen ini (sekali saja, di
-                // iterasi pertama) sebelum insert ulang - supaya edit berulang pada
-                // dokumen yang sudah Approved tidak menumpuk baris ledger duplikat.
-                if ($data['status'] == 1 && $key === 0 && !empty($data['rec_no'])) {
-                    // CATATAN (2026-08-08): sebelum baris trans_barang lama dihapus, qty
-                    // yang PERNAH ditambahkan ke trans_lots akibat dokumen ini (kalau
-                    // dokumen ini sudah pernah disimpan/di-approve sebelumnya lalu diedit
-                    // ulang) harus dibalik (dikurangi) dulu - baris trans_barang lama
-                    // adalah catatan persis berapa & dari lot mana. Tanpa ini, trans_lots
-                    // akan terus bertambah dobel setiap kali dokumen Terima Barang yang
-                    // sama diedit/disimpan ulang - pola bug sama seperti yang sudah
-                    // diperbaiki di Item Transfer & Delivery Order.
-                    $oldTransBarangRi = $this->db->table($this->tblTrxBarang)
-                        ->select('lot_id, SUM(jumlah) as jumlah')
-                        ->where('kode_transaksi', $data['rec_no'])
-                        ->groupBy('lot_id')
-                        ->get()->getResult();
-
-                    foreach ($oldTransBarangRi as $otb) {
-                        if (empty($otb->lot_id)) continue;
-                        $this->db->table($this->tblTrxLots)
-                            ->where('id', $otb->lot_id)
-                            ->set('qty', 'qty - ' . (float) $otb->jumlah, false)
-                            ->update();
-                    }
-
-                    $this->db->table($this->tblTrxBarang)->where('kode_transaksi', $data['rec_no'])->delete();
-                }
 
                 if ($data['status'] == 1) {
 
@@ -340,6 +341,7 @@ class ReceiveItemModel extends \App\Models\PrModel
                     // }
                 }
             }
+            }
 
             if ($data['status'] == 1) {
                 $lastStok = $this->getLastStokPO($data['id_po']);
@@ -350,9 +352,10 @@ class ReceiveItemModel extends \App\Models\PrModel
                 $this->updateRecords($this->tblPoHeader, array("qty_payment" => $stokAkhir + $data['qty']), $arrParam);
 
                 // Auto-sync real-time snapshot trans_barang_history saat dokumen di-Approve
-                if (!empty($detail)) {
+                $syncItems = !empty($detail) ? $detail : $rolledBackSyncItems;
+                if (!empty($syncItems)) {
                     $mLaporanHist = new \Modules\Laporan\Models\LaporanPersediaanModel();
-                    $mLaporanHist->syncLotsFromTransaction($detail, $data['rec_date'] ?? date('Y-m-d'), null, $data['id_gudang'] ?? null);
+                    $mLaporanHist->syncLotsFromTransaction($syncItems, $data['rec_date'] ?? date('Y-m-d'), null, $data['id_gudang'] ?? null);
                 }
             }
 

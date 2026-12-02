@@ -945,6 +945,49 @@ class ItemTransferModel extends \App\Models\PrModel
                 }
             }
 
+            $trxTanggal = !empty($data['tanggal']) ? (strlen($data['tanggal']) <= 10 ? $data['tanggal'] . " " . date("H:i:s") : $data['tanggal']) : date("Y-m-d H:i:s");
+            $rolledBackSyncItems = [];
+            if ($data['status'] == 1 && !empty($data['kode_transaksi'])) {
+                // Rollback stok trans_lots dan nonaktifkan trans_barang lama sebelum insert ulang
+                // (dijalankan di luar if(!empty($detail)) agar jika seluruh bahan baku dihapus saat edit,
+                // mutasi lama di Stock Card & trans_lots tetap bersih ter-rollback).
+                $oldTransBarangTrf = $this->db->table($this->tblTrxBarang)
+                    ->select('id_barang, lot_id, lot_no, pack_id, jenis_transaksi, SUM(jumlah) as jumlah')
+                    ->where('kode_transaksi', $data['kode_transaksi'])
+                    ->where('COALESCE(active, 1) = 1')
+                    ->groupBy('id_barang, lot_id, lot_no, pack_id, jenis_transaksi')
+                    ->get()->getResult();
+
+                foreach ($oldTransBarangTrf as $otb) {
+                    if (!empty($otb->id_barang)) {
+                        $rolledBackSyncItems[] = [
+                            'id_barang' => $otb->id_barang,
+                            'lot_no'    => $otb->lot_no,
+                            'pack_id'   => $otb->pack_id,
+                        ];
+                    }
+                    if (empty($otb->lot_id)) continue;
+                    $op = $otb->jenis_transaksi == 1 ? '-' : '+';
+                    $this->db->table($this->tblTrxLots)
+                        ->where('id', $otb->lot_id)
+                        ->set('qty', 'qty ' . $op . ' ' . (float) $otb->jumlah, false)
+                        ->update();
+                }
+
+                if (!empty($oldTransBarangTrf)) {
+                    $userId = session()->get('user_id') ?? ($data['updated_by'] ?? ($data['created_by'] ?? 1));
+                    $this->db->table($this->tblTrxBarang)
+                        ->where('kode_transaksi', $data['kode_transaksi'])
+                        ->where('COALESCE(active, 1) = 1')
+                        ->set([
+                            'active'     => 0,
+                            'deleted_at' => date('Y-m-d H:i:s'),
+                            'deleted_by' => $userId,
+                        ])
+                        ->update();
+                }
+            }
+
             if(!empty($detail)){
                 foreach ($detail as $key => $rowData) {
                     if ($rowData['id_barang'] != "") {
@@ -1065,46 +1108,6 @@ class ItemTransferModel extends \App\Models\PrModel
                             : 0,
                     ];
                     $this->insertRecordGetid($this->tblDet, $dataDetail);
-                    $trxTanggal = !empty($data['tanggal']) ? (strlen($data['tanggal']) <= 10 ? $data['tanggal'] . " " . date("H:i:s") : $data['tanggal']) : date("Y-m-d H:i:s");
-                    if ($data['status'] == 1 && $key === 0 && !empty($data['kode_transaksi'])) {
-                        // CATATAN (2026-08-08): sebelum baris trans_barang lama dihapus,
-                        // qty yang PERNAH ditambah/dikurangi ke trans_lots akibat dokumen
-                        // ini (kalau dokumen ini sudah pernah disimpan/di-approve sebelumnya
-                        // lalu diedit ulang) harus dibalik dulu - baris trans_barang lama
-                        // adalah catatan persis berapa & dari lot mana. jenis_transaksi=1
-                        // ("masuk", ke lot tujuan) dibalik dgn DIKURANGI lagi; jenis_transaksi=2
-                        // ("keluar", dari lot asal) dibalik dgn DITAMBAH lagi. Tanpa ini,
-                        // trans_lots akan terus bertambah/berkurang dobel setiap kali
-                        // dokumen Item Transfer yang sama diedit/disimpan ulang - pola bug
-                        // sama seperti yang sudah diperbaiki di trans_barang (Barang Masuk),
-                        // dan trans_lots (Delivery Order).
-                        $oldTransBarangTrf = $this->db->table($this->tblTrxBarang)
-                            ->select('lot_id, jenis_transaksi, SUM(jumlah) as jumlah')
-                            ->where('kode_transaksi', $data['kode_transaksi'])
-                            ->where('COALESCE(active, 1) = 1')
-                            ->groupBy('lot_id, jenis_transaksi')
-                            ->get()->getResult();
-
-                        foreach ($oldTransBarangTrf as $otb) {
-                            if (empty($otb->lot_id)) continue;
-                            $op = $otb->jenis_transaksi == 1 ? '-' : '+';
-                            $this->db->table($this->tblTrxLots)
-                                ->where('id', $otb->lot_id)
-                                ->set('qty', 'qty ' . $op . ' ' . (float) $otb->jumlah, false)
-                                ->update();
-                        }
-
-                        $userId = session()->get('user_id') ?? ($data['updated_by'] ?? ($data['created_by'] ?? 1));
-                        $this->db->table($this->tblTrxBarang)
-                            ->where('kode_transaksi', $data['kode_transaksi'])
-                            ->where('COALESCE(active, 1) = 1')
-                            ->set([
-                                'active'     => 0,
-                                'deleted_at' => date('Y-m-d H:i:s'),
-                                'deleted_by' => $userId,
-                            ])
-                            ->update();
-                    }
                     if ($data['status'] == 1) {
                         $mBarangMasuk = new IncomingGoodsModel();
 
@@ -1341,9 +1344,10 @@ class ItemTransferModel extends \App\Models\PrModel
             }
 
             // Auto-sync real-time snapshot trans_barang_history saat dokumen di-Approve
-            if ($data['status'] == 1 && !empty($detail)) {
+            $syncItems = !empty($detail) ? $detail : $rolledBackSyncItems;
+            if ($data['status'] == 1 && !empty($syncItems)) {
                 $mLaporanHist = new \Modules\Laporan\Models\LaporanPersediaanModel();
-                $mLaporanHist->syncLotsFromTransaction($detail, $trxTanggal, $data['id_gudang_asal'], $data['id_gudang_tujuan']);
+                $mLaporanHist->syncLotsFromTransaction($syncItems, $trxTanggal, $data['id_gudang_asal'], $data['id_gudang_tujuan']);
             }
 
             //  if ($data['status'] == 1 && !empty($id) ) {

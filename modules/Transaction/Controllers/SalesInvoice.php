@@ -356,14 +356,10 @@ class SalesInvoice extends BaseController
       }
     }
 
-    $view_read = false;
-    // if($status != 1){
-    //   $view_read = true;
-    // }
+    $view_read = ($status == 1);
     $show_save_btn = true;
     if (!empty($id)) {
-      $show_save_btn = false;
-      $view_read = true;
+      $show_save_btn = ($status != 1);
     }
 
     $this->data['view_read']     = $view_read;
@@ -567,6 +563,40 @@ class SalesInvoice extends BaseController
         
         return redirect()->to('/trans/sales-invoice');
     }
+
+  public function cancelApprove()
+  {
+    if (!in_array((int) session()->get('role_id'), [1, 2, 4, 5], true)) {
+      return $this->response->setJSON([
+        'status' => false,
+        'message' => 'Hanya Superadmin, Admin Aplikasi, Admin Keuangan, dan Admin Citraknitt yang dapat membatalkan Approve!',
+      ]);
+    }
+
+    $id = $this->request->getPost('id');
+    if (empty($id)) {
+      return $this->response->setJSON(['status' => false, 'message' => 'ID tidak valid.']);
+    }
+
+    try {
+      $idDec = decrypt($id);
+      $res = $this->mInvoice->cancelApprove($idDec, $this->get_userid());
+      if ($res) {
+        $this->mcommon->setLog($this->get_userid(), $this->MOD_ALIAS, $idDec, "Cancel Approve Sales Invoice");
+        return $this->response->setJSON([
+          'status' => true,
+          'message' => 'Approve Sales Invoice berhasil dibatalkan, status kembali ke Draft.'
+        ]);
+      }
+    } catch (\Throwable $e) {
+      return $this->response->setJSON([
+        'status' => false,
+        'message' => $e->getMessage()
+      ]);
+    }
+
+    return $this->response->setJSON(['status' => false, 'message' => 'Gagal membatalkan Approve.']);
+  }
 
 
   // get data produksi

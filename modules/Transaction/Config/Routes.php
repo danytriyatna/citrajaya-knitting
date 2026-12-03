@@ -87,6 +87,7 @@ $routes->group('trans/sales-invoice', ['namespace' => 'Modules\Transaction\Contr
   $routes->post('form/(:any)', 'SalesInvoice::form/$1');
   $routes->post('get_order', 'SalesInvoice::walkorder_user');
   $routes->post('cari_produk', 'SalesInvoice::getDataProduksiItem');
+  $routes->post('cancel-approve', 'SalesInvoice::cancelApprove');
   $routes->get('print/(:any)', 'SalesInvoice::print/$1');
   $routes->get('print_excel_lists/(:any)/(:any)', 'SalesInvoice::print_excel_lists/$1/$2');
 });

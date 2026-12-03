@@ -254,6 +254,10 @@
                         <span class="fa fa-paper-plane"></span> Approval
                       </button>
                       <?php } ?>
+                    <?php } else if($status == 1 && in_array((int) session()->get('role_id'), [1, 2, 4, 5], true)) { ?>
+                      <button type="button" id="btn-cancel-approve" class='btn btn-warning'>
+                        <span class="fa fa-undo"></span> Batalkan Approve
+                      </button>
                     <?php } ?>
 
                   </div>
@@ -270,5 +274,5 @@
 <?= $this->endSection('content'); ?>
 
 <?= $this->section('script'); ?>
-<script src="script/app/transaction/sales_invoice/form.js"></script>
+<script src="script/app/transaction/sales_invoice/form.js?v=<?= filemtime(FCPATH . 'script/app/transaction/sales_invoice/form.js'); ?>"></script>
 <?= $this->endSection('script'); ?>

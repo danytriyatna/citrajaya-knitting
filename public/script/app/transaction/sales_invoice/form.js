@@ -378,7 +378,7 @@ $(document).ready(function () {
         e.preventDefault();
 
         Swal.fire({
-            title: "Apakah anda ingin menyimpan Work Order ?",
+            title: "Apakah anda ingin menyimpan Sales Invoice ?",
             icon: 'question',
             confirmButtonText: 'Simpan',
             confirmButtonColor: '#198754',
@@ -399,9 +399,9 @@ $(document).ready(function () {
         e.preventDefault();
         status_data.val(1);
         Swal.fire({
-            title: "Apakah anda ingin menyimpan Work Order ?",
+            title: "Apakah anda ingin melakukan Approval Sales Invoice ?",
             icon: 'question',
-            confirmButtonText: 'Simpan',
+            confirmButtonText: 'Approve',
             confirmButtonColor: '#198754',
             showCancelButton: true,
             cancelButtonText: 'Batal',
@@ -414,6 +414,67 @@ $(document).ready(function () {
                 $("#fmain").submit();
             }
         })
+    });
+
+    $("#btn-cancel-approve").on("click", function(e) {
+        e.preventDefault();
+        let invId = $('input[name="id"]').val();
+        if (!invId) return;
+
+        Swal.fire({
+            title: "Batalkan Approve Sales Invoice?",
+            text: "Status invoice akan dikembalikan ke Draft. Pastikan invoice belum masuk Customer Receipt.",
+            icon: 'warning',
+            confirmButtonText: 'Ya, Batalkan Approve',
+            confirmButtonColor: '#d33',
+            showCancelButton: true,
+            cancelButtonText: 'Batal',
+            cancelButtonColor: '#6C757D'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                $.ajax({
+                    url: "/trans/sales-invoice/cancel-approve",
+                    type: "POST",
+                    dataType: "json",
+                    data: { id: invId },
+                    beforeSend: function () {
+                        Swal.fire({
+                            title: 'Loading...',
+                            allowOutsideClick: false,
+                            showConfirmButton: false,
+                            didOpen: () => {
+                                Swal.showLoading();
+                            }
+                        });
+                    },
+                    success: function (res) {
+                        Swal.close();
+                        if (res.status) {
+                            Swal.fire({
+                                text: res.message,
+                                icon: 'success',
+                                showConfirmButton: false,
+                                timer: 1800
+                            }).then(() => {
+                                window.location.reload();
+                            });
+                        } else {
+                            Swal.fire({
+                                text: res.message || 'Gagal membatalkan Approve.',
+                                icon: 'error'
+                            });
+                        }
+                    },
+                    error: function () {
+                        Swal.close();
+                        Swal.fire({
+                            text: "Terjadi kesalahan saat membatalkan Approve.",
+                            icon: 'error'
+                        });
+                    }
+                });
+            }
+        });
     });
 
     $("#btn-send-old").on("click", function(e) {

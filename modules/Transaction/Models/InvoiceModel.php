@@ -651,4 +651,58 @@ class InvoiceModel extends \App\Models\PrModel
 
         return $this->_data;
     }
+
+    /**
+     * Batalkan Approve Sales Invoice:
+     * - Tolak jika invoice sudah masuk ke Customer Receipt (pelunasan aktif).
+     * - Kembalikan status header trans_invoice ke 0 (Draft).
+     *   Relasi trans_delivery_order tetap terikat seperti status Draft awal.
+     */
+    function cancelApprove($id, $updatedBy = null)
+    {
+        $this->db->transStart();
+        try {
+            $header = $this->getData($id);
+            if (empty($header)) {
+                throw new \Exception("Data Sales Invoice tidak ditemukan.");
+            }
+            if ((int) $header->status !== 1) {
+                throw new \Exception("Dokumen Sales Invoice ini belum di-Approve, tidak bisa dibatalkan.");
+            }
+
+            $crRow = $this->db->table('trans_customer_receipt_detail crd')
+                ->select('cr.kode_cr')
+                ->join('trans_customer_receipt cr', 'cr.id = crd.id_cr')
+                ->where('crd.id_invoice', (int) $id)
+                ->where('COALESCE(cr.active, 1) = 1')
+                ->get()->getRow();
+
+            if (!empty($crRow)) {
+                $kodeCr = !empty($crRow->kode_cr) ? $crRow->kode_cr : '-';
+                throw new \Exception("Sales Invoice tidak dapat dibatalkan karena sudah tercatat pada Customer Receipt ({$kodeCr})!");
+            }
+
+            $updateData = [
+                'status'     => 0,
+                'updated_at' => date('Y-m-d H:i:s'),
+            ];
+            if (!empty($updatedBy)) {
+                $updateData['updated_by'] = $updatedBy;
+            }
+
+            $this->db->table($this->table)
+                ->where('id', (int) $id)
+                ->set($updateData)
+                ->update();
+
+            $this->db->transComplete();
+            if ($this->db->transStatus() === false) {
+                throw new \Exception("Gagal membatalkan Approve Sales Invoice di database.");
+            }
+            return true;
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+            throw $e;
+        }
+    }
 }

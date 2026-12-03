@@ -360,6 +360,15 @@ class DeliveryModel extends \App\Models\PrModel
         return $this->_data;
     }
 
+    private function isInvoiced($header)
+    {
+        if (!empty($header->id_invoice)) {
+            return true;
+        }
+        $invStatus = $header->invoice_status ?? null;
+        return ($invStatus === true || $invStatus === 't' || $invStatus === 'true' || $invStatus === 1 || $invStatus === '1');
+    }
+
     /**
      * Membatalkan status Approve (Kirim) pada Delivery Order:
      * - Validasi kaitan faktur/invoice (tidak boleh batal jika sudah terbit invoice)
@@ -381,7 +390,7 @@ class DeliveryModel extends \App\Models\PrModel
             }
 
             // 1. Cek kaitan invoice
-            if (!empty($header->id_invoice) || !empty($header->invoice_status)) {
+            if ($this->isInvoiced($header)) {
                 throw new \Exception("Delivery Order tidak dapat dibatalkan karena sudah masuk ke Faktur Penjualan (Invoice)!");
             }
             $invCheck = $this->db->table('trans_invoice_delivery')->where('id_delivery', $id)->countAllResults();
@@ -477,7 +486,7 @@ class DeliveryModel extends \App\Models\PrModel
             }
 
             // 1. Cek kaitan invoice
-            if (!empty($header->id_invoice) || !empty($header->invoice_status)) {
+            if ($this->isInvoiced($header)) {
                 throw new \Exception("Delivery Order tidak dapat dihapus karena sudah masuk ke Faktur Penjualan (Invoice)!");
             }
             $invCheck = $this->db->table('trans_invoice_delivery')->where('id_delivery', $id)->countAllResults();

@@ -276,56 +276,31 @@ class ItemTransferModel extends \App\Models\PrModel
 
     /**
      * Filter dokumen transfer agar hanya menampilkan yang item SO-nya masih
-     * memiliki sisa belum diterima di BTM (akumulasi per CMT + Proses + SO + Warna + Ukuran).
+     * memiliki sisa belum diterima di BTM yang merujuk langsung ke dokumen transfer tersebut
+     * (tbh.no_ref_trf / tbh.id_ref_trf). BTM tanpa referensi transfer tidak ikut menutup transfer.
      * Transfer non-SO (tanpa detail SO) tetap ditampilkan.
      */
     private function applyOpenSoFilter($builder, $idPerusahaanTujuan = null)
     {
-        $trfCorpCond = '';
-        $btmCorpCond = '';
-
-        if (!empty($idPerusahaanTujuan)) {
-            $corpId = (int)$idPerusahaanTujuan;
-            if ($corpId === 1) {
-                $trfCorpCond = "AND (rg_tujuan.id_perusahaan = 1 OR (tbth.id_gudang_tujuan IS NOT NULL AND rg_tujuan.id_perusahaan IS NULL))";
-                $btmCorpCond = "AND (tbh.id_perusahaan = 1 OR tbh.id_perusahaan IS NULL) AND LEFT(tbh.kode_transaksi, 4) != 'BTMC'";
-            } elseif ($corpId === 2) {
-                $trfCorpCond = "AND rg_tujuan.id_perusahaan = 2";
-                $btmCorpCond = "AND (tbh.id_perusahaan = 2 OR LEFT(tbh.kode_transaksi, 4) = 'BTMC')";
-            } else {
-                $trfCorpCond = "AND rg_tujuan.id_perusahaan = {$corpId}";
-                $btmCorpCond = "AND tbh.id_perusahaan = {$corpId}";
-            }
-        }
-
         $sqlCond = "(
             NOT EXISTS (
                 SELECT 1 FROM trans_barang_trf_so_det d0
                 WHERE d0.id_header = uk.id
             )
-            OR uk.id IN (
-                SELECT UNNEST(t.header_ids)
+            OR EXISTS (
+                SELECT 1
                 FROM (
                     SELECT
-                        COALESCE(tbth.id_cmt, rg_tujuan.id_cmt, 0) AS id_cmt,
-                        COALESCE(tbth.id_proses, 0) AS id_proses,
-                        tbtsd.kode_sales_order,
-                        COALESCE(tbtsd.color, '-') AS color,
-                        COALESCE(tbtsd.kode_ukuran, '-') AS kode_ukuran,
-                        ARRAY_AGG(DISTINCT tbth.id) AS header_ids,
-                        SUM(CASE WHEN tbtsd.is_reject = 0 OR tbtsd.is_reject IS NULL THEN tbtsd.qty ELSE 0 END) AS qty_trf
-                    FROM trans_barang_trf_so_det tbtsd
-                    JOIN trans_barang_trf_header tbth ON tbth.id = tbtsd.id_header
-                    LEFT JOIN ref_gudang rg_tujuan ON rg_tujuan.id = tbth.id_gudang_tujuan
-                    WHERE tbth.status = 1
-                      AND tbth.active = 1
-                      {$trfCorpCond}
-                    GROUP BY 1, 2, 3, 4, 5
+                        d.kode_sales_order,
+                        COALESCE(d.color, '-') AS color,
+                        COALESCE(d.kode_ukuran, '-') AS kode_ukuran,
+                        SUM(CASE WHEN d.is_reject = 0 OR d.is_reject IS NULL THEN d.qty ELSE 0 END) AS qty_trf
+                    FROM trans_barang_trf_so_det d
+                    WHERE d.id_header = uk.id
+                    GROUP BY 1, 2, 3
                 ) t
                 LEFT JOIN (
                     SELECT
-                        COALESCE(tbh.id_cmt, 0) AS id_cmt,
-                        COALESCE(tbh.id_proses, 0) AS id_proses,
                         tbmp.kode_sales_order,
                         COALESCE(tbmp.color, '-') AS color,
                         COALESCE(tbmp.kode_ukuran, '-') AS kode_ukuran,
@@ -334,12 +309,9 @@ class ItemTransferModel extends \App\Models\PrModel
                     JOIN trans_barang_header tbh ON tbh.id = tbmp.id_header
                     WHERE tbh.status = 1
                       AND tbh.active = 1
-                      AND LEFT(tbh.kode_transaksi, 3) = 'BTM'
-                      {$btmCorpCond}
-                    GROUP BY 1, 2, 3, 4, 5
-                ) b ON b.id_cmt = t.id_cmt
-                   AND b.id_proses = t.id_proses
-                   AND b.kode_sales_order = t.kode_sales_order
+                      AND (tbh.no_ref_trf = uk.kode_transaksi OR tbh.id_ref_trf = uk.id)
+                    GROUP BY 1, 2, 3
+                ) b ON b.kode_sales_order = t.kode_sales_order
                    AND b.color = t.color
                    AND b.kode_ukuran = t.kode_ukuran
                 WHERE (t.qty_trf - COALESCE(b.qty_btm, 0)) > 0

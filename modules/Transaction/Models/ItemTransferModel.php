@@ -287,31 +287,35 @@ class ItemTransferModel extends \App\Models\PrModel
                 SELECT 1 FROM trans_barang_trf_so_det d0
                 WHERE d0.id_header = uk.id
             )
-            OR EXISTS (
-                SELECT 1
+            OR uk.id IN (
+                SELECT t.id_header
                 FROM (
                     SELECT
+                        d.id_header,
                         d.kode_sales_order,
                         COALESCE(d.color, '-') AS color,
                         COALESCE(d.kode_ukuran, '-') AS kode_ukuran,
                         SUM(CASE WHEN d.is_reject = 0 OR d.is_reject IS NULL THEN d.qty ELSE 0 END) AS qty_trf
                     FROM trans_barang_trf_so_det d
-                    WHERE d.id_header = uk.id
-                    GROUP BY 1, 2, 3
+                    GROUP BY 1, 2, 3, 4
                 ) t
                 LEFT JOIN (
                     SELECT
+                        COALESCE(NULLIF(tbh.id_ref_trf, 0), trf_ref.id) AS id_trf,
                         tbmp.kode_sales_order,
                         COALESCE(tbmp.color, '-') AS color,
                         COALESCE(tbmp.kode_ukuran, '-') AS kode_ukuran,
                         SUM(tbmp.qty) AS qty_btm
                     FROM trans_barang_masuk_produksi tbmp
                     JOIN trans_barang_header tbh ON tbh.id = tbmp.id_header
+                    LEFT JOIN trans_barang_trf_header trf_ref
+                      ON NULLIF(tbh.id_ref_trf, 0) IS NULL AND trf_ref.kode_transaksi = tbh.no_ref_trf
                     WHERE tbh.status = 1
                       AND tbh.active = 1
-                      AND (tbh.no_ref_trf = uk.kode_transaksi OR tbh.id_ref_trf = uk.id)
-                    GROUP BY 1, 2, 3
-                ) b ON b.kode_sales_order = t.kode_sales_order
+                      AND (NULLIF(tbh.id_ref_trf, 0) IS NOT NULL OR NULLIF(TRIM(tbh.no_ref_trf), '') IS NOT NULL)
+                    GROUP BY 1, 2, 3, 4
+                ) b ON b.id_trf = t.id_header
+                   AND b.kode_sales_order = t.kode_sales_order
                    AND b.color = t.color
                    AND b.kode_ukuran = t.kode_ukuran
                 WHERE (t.qty_trf - COALESCE(b.qty_btm, 0)) > 0

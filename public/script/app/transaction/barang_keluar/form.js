@@ -828,13 +828,9 @@ function recalcAlokasiPemakaian() {
         return;
     }
 
-    // Batas maksimal tiap baris = min(qty_sisa, stok_gudang) agar alokasi tidak pernah menabrak stok riil gudang
+    // Batas maksimal tiap baris = qty_sisa (validasi kecukupan stok gudang ditangani saat Approve)
     let maxArr = rows.map(function (r) {
         let sisa = parseFloat(r.qty_sisa) || 0;
-        if (r.stok_gudang !== undefined && r.stok_gudang !== null && r.stok_gudang !== '') {
-            let stok = parseFloat(r.stok_gudang) || 0;
-            sisa = Math.min(sisa, stok);
-        }
         return sisa > 0 ? sisa : 0;
     });
 
@@ -843,7 +839,7 @@ function recalcAlokasiPemakaian() {
     }, 0);
 
     if (totalCapacity > 0 && totalPemakaian > totalCapacity + 0.01) {
-        toastr.warning('Total Pemakaian Barang (' + totalPemakaian.toFixed(2) + ') melebihi total stok tersedia yang bisa dialokasikan (' + totalCapacity.toFixed(2) + ')', "Warning", {
+        toastr.warning('Total Pemakaian Barang (' + totalPemakaian.toFixed(2) + ') melebihi total Qty Sisa yang bisa dialokasikan (' + totalCapacity.toFixed(2) + ')', "Warning", {
             positionClass: "toast-top-right"
         });
     }

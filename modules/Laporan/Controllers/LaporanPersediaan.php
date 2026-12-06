@@ -188,24 +188,28 @@ class LaporanPersediaan extends BaseController
         $build_array["code"] = 200;
         $build_array["status"] = false;
 
+        @set_time_limit(0);
+        @ignore_user_abort(true);
+
         $idJenisBarang = $this->request->getGet('filter_jenis_id');
 
         $filter_gudang = $this->request->getGet('filter_gudang_id');
+        $updateAllGudang = $this->request->getGet('update_all_gudang');
 
         $tahun = $this->request->getGet('tahun');
         $bulan = $this->request->getGet('bulan');
 
-        // Jika filter_gudang kosong / 'all' / 'Semua Gudang', loop semua gudang yang aktif/relevan pada periode ini
-        if (empty($filter_gudang) || $filter_gudang === 'all') {
+        // Selalu perbarui semua gudang aktif yang relevan saat update_all_gudang=1 atau filter_gudang='all'/kosong
+        if ($updateAllGudang == '1' || empty($filter_gudang) || $filter_gudang === 'all') {
             $db = \Config\Database::connect();
             $listGudang = $db->query("
                 SELECT id FROM ref_gudang 
                 WHERE active = 1 
                   AND (
                       id IN (
-                          SELECT id_gudang_asal FROM trans_barang WHERE id_gudang_asal IS NOT NULL AND EXTRACT(YEAR FROM tanggal) = ? AND EXTRACT(MONTH FROM tanggal) = ?
+                          SELECT id_gudang_asal FROM trans_barang WHERE id_gudang_asal IS NOT NULL AND COALESCE(active, 1) = 1 AND EXTRACT(YEAR FROM tanggal) = ? AND EXTRACT(MONTH FROM tanggal) = ?
                           UNION
-                          SELECT id_gudang_tujuan FROM trans_barang WHERE id_gudang_tujuan IS NOT NULL AND EXTRACT(YEAR FROM tanggal) = ? AND EXTRACT(MONTH FROM tanggal) = ?
+                          SELECT id_gudang_tujuan FROM trans_barang WHERE id_gudang_tujuan IS NOT NULL AND COALESCE(active, 1) = 1 AND EXTRACT(YEAR FROM tanggal) = ? AND EXTRACT(MONTH FROM tanggal) = ?
                           UNION
                           SELECT id_gudang FROM trans_barang_history WHERE (year * 100 + month) >= 202606
                       )

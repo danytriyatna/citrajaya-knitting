@@ -347,14 +347,14 @@ $("#updateData").click(function () {
     return false;
   }
 
-  let isAllGudang = ($('#filter_gudang').val() == "");
-  let namaGudang = isAllGudang ? "SEMUA GUDANG" : $('#filter_gudang option:selected').text();
+  let jenisVal = $('#filter_jenis_barang').val();
+  let namaJenis = (!jenisVal || jenisVal == "") ? "SEMUA JENIS BARANG" : $('#filter_jenis_barang option:selected').text();
   let tahun = $("#filter_tahun").val();
   let bulan = $("#filter_bulan option:selected").text();
 
   Swal.fire({
     title: 'Konfirmasi Update Data',
-    text: `Perbarui snapshot data persediaan untuk ${namaGudang} pada periode ${bulan} ${tahun}?`,
+    text: `Perbarui snapshot data persediaan untuk SEMUA GUDANG (${namaJenis}) pada periode ${bulan} ${tahun}?`,
     icon: 'question',
     showCancelButton: true,
     confirmButtonColor: '#007bff',
@@ -371,7 +371,7 @@ $("#updateData").click(function () {
 
 function getUpdateDataLaporan() {
   $.ajax({
-    url: `/laporan/persediaan/update-list?filter_jenis_id=${$('#filter_jenis_barang').val()}&tahun=${$('#filter_tahun').val()}&bulan=${$('#filter_bulan').val()}&filter_gudang_id=${$('#filter_gudang').val()}`,
+    url: `/laporan/persediaan/update-list?filter_jenis_id=${$('#filter_jenis_barang').val()}&tahun=${$('#filter_tahun').val()}&bulan=${$('#filter_bulan').val()}&filter_gudang_id=${$('#filter_gudang').val()}&update_all_gudang=1`,
     type: 'GET',
     dataType: 'json',
     success: function (data) {

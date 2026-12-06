@@ -1516,6 +1516,10 @@ class ItemTransfer extends BaseController
 
         $id = $this->request->getGet('data_id');
         $id_perusahaan = $this->request->getGet('id_perusahaan');
+        if ((int) $id_perusahaan === 2) {
+            $this->session->setFlashdata('err', 'Laporan Monitoring tidak tersedia untuk perusahaan P2 (Citra Knitt). Gunakan Type: Transaksi.');
+            return redirect()->to('/trans/item-transfer');
+        }
 
         $nama_perusahaan = "Semua Perusahaan";
         if (!empty($id_perusahaan) && $id_perusahaan !== 'all') {
@@ -2321,6 +2325,10 @@ class ItemTransfer extends BaseController
         }
 
         $id_perusahaan = $this->request->getGet('id_perusahaan');
+        if ((int) $id_perusahaan === 2) {
+            $this->session->setFlashdata('err', 'Laporan Sisa Transfer CMT tidak tersedia untuk perusahaan P2 (Citra Knitt). Gunakan Type: Transaksi.');
+            return redirect()->to('/trans/item-transfer');
+        }
 
         $nama_perusahaan = "Semua Perusahaan";
         if (!empty($id_perusahaan) && $id_perusahaan !== 'all') {

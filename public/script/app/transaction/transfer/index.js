@@ -84,7 +84,32 @@ $(document).ready(function () {
         selectableRows: false,
     });
 
+    const allExportOptions = $("#export_type option").map(function () {
+        return { value: $(this).val(), text: $(this).text() };
+    }).get();
+
+    function syncExportTypeByPerusahaan() {
+        let corp = $("#filter_perusahaan").val();
+        let elExport = $("#export_type");
+        let prevVal = elExport.val();
+
+        elExport.empty();
+        if (corp === "2") {
+            elExport.append($("<option>", { value: "2", text: "Type: Transaksi", selected: true }));
+        } else {
+            allExportOptions.forEach(function (opt) {
+                elExport.append($("<option>", { value: opt.value, text: opt.text }));
+            });
+            if (prevVal && elExport.find('option[value="' + prevVal + '"]').length) {
+                elExport.val(prevVal);
+            }
+        }
+    }
+
+    syncExportTypeByPerusahaan();
+
     $("#filter_perusahaan").on("change", function () {
+        syncExportTypeByPerusahaan();
         dtList.setPage(1); // balik ke halaman 1, otomatis trigger ajax baru
     });
 

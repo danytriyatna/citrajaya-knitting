@@ -1875,6 +1875,7 @@ class ItemTransferModel extends \App\Models\PrModel
         $subBuilder->join('ref_perusahaan rp', 'rp.id = COALESCE(CASE WHEN (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN g_tujuan.id_perusahaan ELSE g_asal.id_perusahaan END, tbth.id_perusahaan, 1)', 'left');
 
         $corpExpr = "COALESCE(CASE WHEN (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN g_tujuan.id_perusahaan ELSE g_asal.id_perusahaan END, tbth.id_perusahaan, 1)";
+        $cmtKeyExpr = "COALESCE(tbth.id_cmt, CASE WHEN (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN g_asal.id_cmt ELSE g_tujuan.id_cmt END, 0)";
 
         $subBuilder->select([
             "COALESCE(two.ref_kode, tbso_agg.kode_sales_order, '-') AS kode",
@@ -1886,6 +1887,8 @@ class ItemTransferModel extends \App\Models\PrModel
             "({$corpExpr}) AS id_perusahaan",
             "COALESCE(jpp.nama, '-') AS proses",
             "COALESCE(ro.nama_operator, ro_tujuan.nama_operator, ro_asal.nama_operator, '-') AS nama_operator",
+            "({$cmtKeyExpr}) AS id_cmt_key",
+            "tbtd.id_barang",
             "rb.nama_barang AS color",
             "COALESCE(tbth.tipe, 1) AS print_type",
             "0 AS qty_ref",
@@ -1934,6 +1937,8 @@ class ItemTransferModel extends \App\Models\PrModel
             'id_perusahaan',
             'proses',
             'nama_operator',
+            'id_cmt_key',
+            'id_barang',
             'color',
             'print_type',
             'qty_ref',
@@ -1951,12 +1956,62 @@ class ItemTransferModel extends \App\Models\PrModel
             'id_perusahaan',
             'proses',
             'nama_operator',
+            'id_cmt_key',
+            'id_barang',
             'color',
             'print_type',
             'qty_ref'
         ]);
 
-        $sqlTransferred = $builder->getCompiledSelect(false);
+        $sqlTransferredRaw = $builder->getCompiledSelect(false);
+        $sqlPakai = "
+            SELECT
+                COALESCE(two.ref_kode, tbh.no_ref_wo) AS kode,
+                COALESCE(tbh.id_cmt, rg.id_cmt, 0) AS id_cmt_key,
+                tbd.id_barang,
+                SUM(tbd.qty) AS qty_pakai
+            FROM trans_barang_detail tbd
+            INNER JOIN trans_barang_header tbh ON tbh.id = CAST(tbd.id_header AS INTEGER)
+            LEFT JOIN ref_gudang rg ON rg.id = tbh.id_gudang
+            LEFT JOIN trans_walkorder two ON two.kode_walkorder = tbh.no_ref_wo
+            WHERE tbh.jenis_transaksi = 2
+              AND tbh.active = 1
+              AND tbh.status = 1
+              AND NULLIF(TRIM(tbh.no_ref_wo), '') IS NOT NULL
+            GROUP BY 1, 2, 3
+        ";
+
+        $sqlTransferred = "
+            SELECT
+                tr.kode,
+                tr.tgl_transaksi,
+                tr.tipe,
+                tr.buyer,
+                tr.style,
+                tr.perusahaan,
+                tr.id_perusahaan,
+                tr.proses,
+                tr.nama_operator,
+                tr.color,
+                tr.print_type,
+                tr.qty_ref,
+                tr.qty,
+                tr.qty_retur,
+                CASE
+                    WHEN ROW_NUMBER() OVER (
+                        PARTITION BY tr.kode, tr.id_cmt_key, tr.id_barang
+                        ORDER BY tr.id_perusahaan ASC, tr.proses ASC, tr.print_type ASC
+                    ) = 1
+                    THEN COALESCE(pk.qty_pakai, 0)
+                    ELSE 0
+                END AS qty_pakai
+            FROM ({$sqlTransferredRaw}) tr
+            LEFT JOIN ({$sqlPakai}) pk
+                ON pk.kode = tr.kode
+               AND pk.id_cmt_key = tr.id_cmt_key
+               AND pk.id_barang = tr.id_barang
+        ";
+
         $corpWhereBaku = $this->buildCorpFilterSql('g_asal2', $id_perusahaan);
         $dateWhereSo = (!empty($from_date) && !empty($to_date))
             ? " AND tso.tgl_transaksi >= " . $db->escape($from_date) . " AND tso.tgl_transaksi <= " . $db->escape($to_date)
@@ -1980,7 +2035,8 @@ class ItemTransferModel extends \App\Models\PrModel
                 1 AS print_type,
                 0 AS qty_ref,
                 0 AS qty,
-                0 AS qty_retur
+                0 AS qty_retur,
+                0 AS qty_pakai
             FROM trans_sales_order tso
             LEFT JOIN ref_konsumen rk ON rk.id = tso.id_konsumen
             WHERE tso.active = 1
@@ -2015,7 +2071,8 @@ class ItemTransferModel extends \App\Models\PrModel
                 1 AS print_type,
                 0 AS qty_ref,
                 0 AS qty,
-                0 AS qty_retur
+                0 AS qty_retur,
+                0 AS qty_pakai
             FROM trans_sample ts
             LEFT JOIN ref_konsumen rk ON rk.id = ts.id_konsumen
             WHERE ts.active = 1

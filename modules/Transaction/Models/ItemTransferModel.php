@@ -1503,13 +1503,25 @@ class ItemTransferModel extends \App\Models\PrModel
         }
     }
 
+    private function buildCorpFilterSql($aliasGudang, $idPerusahaan)
+    {
+        if (empty($idPerusahaan) || $idPerusahaan === 'all') {
+            return '';
+        }
+        $idCorp = (int) $idPerusahaan;
+        if ($idCorp === 1) {
+            return " AND ({$aliasGudang}.id_perusahaan = 1 OR {$aliasGudang}.id_perusahaan IS NULL)";
+        }
+        return " AND {$aliasGudang}.id_perusahaan = {$idCorp}";
+    }
+
     function get_export($from_date = null, $to_date = null, $id_perusahaan = null)
     {
         $db = $this->db;
         
         /*
         |--------------------------------------------------------------------------
-        | SUBQUERY (x) – hitung qty_terima per TRF
+        | SUBQUERY (x) – hitung qty_terima per TRF (hanya transfer Approved & Active)
         |--------------------------------------------------------------------------
         */
         $subBuilder = $db->table('trans_barang_trf_so_det tbtsd');
@@ -1637,8 +1649,11 @@ class ItemTransferModel extends \App\Models\PrModel
         $subBuilder->join('ref_operator ro', 'ro.id = tbth.id_cmt', 'left');
         $subBuilder->join('trans_sales_order tso', 'tso.kode_sales_order = tbtsd.kode_sales_order', 'left');
         $subBuilder->join('trans_sample ts', 'ts.kode_sample = tbtsd.kode_sales_order', 'left');
-        $subBuilder->join('ref_konsumen rk', 'rk.id = tbtsd.id_konsumen', 'inner');
+        $subBuilder->join('ref_konsumen rk', 'rk.id = tbtsd.id_konsumen', 'left');
         $subBuilder->join('ref_perusahaan rp', 'rp.id = COALESCE(g_asal.id_perusahaan, tbth.id_perusahaan, 1)', 'left');
+
+        $subBuilder->where('tbth.active', 1);
+        $subBuilder->where('tbth.status', 1);
 
         // 🔴 FILTER TANGGAL DINAMIS
         if ($from_date && $to_date) {
@@ -1667,7 +1682,7 @@ class ItemTransferModel extends \App\Models\PrModel
 
         /*
         |--------------------------------------------------------------------------
-        | QUERY LUAR – GROUPING FINAL
+        | QUERY LUAR – GROUPING FINAL + UNION ALL SO/SAMPLE YANG BELUM ADA TRANSFER
         |--------------------------------------------------------------------------
         */
         $builder = $db->table("({$subBuilder->getCompiledSelect(false)}) x");
@@ -1705,9 +1720,137 @@ class ItemTransferModel extends \App\Models\PrModel
             'qty_ref'
         ]);
 
-        $builder->orderBy('tgl_transaksi');
+        $sqlTransferred = $builder->getCompiledSelect(false);
+        $corpWhere = $this->buildCorpFilterSql('g2', $id_perusahaan);
+        $dateWhereSo = (!empty($from_date) && !empty($to_date))
+            ? " AND tso.tgl_transaksi >= " . $db->escape($from_date) . " AND tso.tgl_transaksi <= " . $db->escape($to_date)
+            : "";
+        $dateWhereSpl = (!empty($from_date) && !empty($to_date))
+            ? " AND ts.tgl_transaksi >= " . $db->escape($from_date) . " AND ts.tgl_transaksi <= " . $db->escape($to_date)
+            : "";
 
-        return $builder->get()->getResult();
+        $sqlUntransferredSo = "
+            SELECT
+                COALESCE(rk.nama, '-') AS buyer,
+                COALESCE(tso.style, '-') AS style,
+                '-' AS perusahaan,
+                0 AS id_perusahaan,
+                '-' AS proses,
+                '-' AS nama_operator,
+                COALESCE(NULLIF(CONCAT_WS('~',
+                    NULLIF(rw1.kode_warna, ''), NULLIF(rw2.kode_warna, ''), NULLIF(rw3.kode_warna, ''), NULLIF(rw4.kode_warna, ''),
+                    NULLIF(rw5.kode_warna, ''), NULLIF(rw6.kode_warna, ''), NULLIF(rw7.kode_warna, ''), NULLIF(rw8.kode_warna, '')
+                ), ''), '-') AS color,
+                COALESCE(ru.kode_ukuran, '-') AS kode_ukuran,
+                1 AS print_type,
+                0 AS qty,
+                0 AS qty_terima,
+                tso.kode_sales_order AS kode,
+                tso.tgl_transaksi,
+                SUM(COALESCE(tsou.qty, 0)) AS qty_ref
+            FROM trans_sales_order tso
+            LEFT JOIN ref_konsumen rk ON rk.id = tso.id_konsumen
+            LEFT JOIN trans_sales_order_ukuran tsou ON tsou.id_sales_order = tso.id
+            LEFT JOIN ref_ukuran ru ON ru.id = tsou.id_ukuran
+            LEFT JOIN trans_sales_order_det tsod ON tsod.id = tsou.id_sales_order_det
+            LEFT JOIN ref_barang bsub1 ON bsub1.id = tsod.id_barang_1
+            LEFT JOIN ref_barang bsub2 ON bsub2.id = tsod.id_barang_2
+            LEFT JOIN ref_barang bsub3 ON bsub3.id = tsod.id_barang_3
+            LEFT JOIN ref_barang bsub4 ON bsub4.id = tsod.id_barang_4
+            LEFT JOIN ref_barang bsub5 ON bsub5.id = tsod.id_barang_5
+            LEFT JOIN ref_barang bsub6 ON bsub6.id = tsod.id_barang_6
+            LEFT JOIN ref_barang bsub7 ON bsub7.id = tsod.id_barang_7
+            LEFT JOIN ref_barang bsub8 ON bsub8.id = tsod.id_barang_8
+            LEFT JOIN ref_warna rw1 ON rw1.id = COALESCE(bsub1.id_warna, tsod.id_warna_1)
+            LEFT JOIN ref_warna rw2 ON rw2.id = COALESCE(bsub2.id_warna, tsod.id_warna_2)
+            LEFT JOIN ref_warna rw3 ON rw3.id = COALESCE(bsub3.id_warna, tsod.id_warna_3)
+            LEFT JOIN ref_warna rw4 ON rw4.id = COALESCE(bsub4.id_warna, tsod.id_warna_4)
+            LEFT JOIN ref_warna rw5 ON rw5.id = COALESCE(bsub5.id_warna, tsod.id_warna_5)
+            LEFT JOIN ref_warna rw6 ON rw6.id = COALESCE(bsub6.id_warna, tsod.id_warna_6)
+            LEFT JOIN ref_warna rw7 ON rw7.id = COALESCE(bsub7.id_warna, tsod.id_warna_7)
+            LEFT JOIN ref_warna rw8 ON rw8.id = COALESCE(bsub8.id_warna, tsod.id_warna_8)
+            WHERE tso.active = 1
+              {$dateWhereSo}
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM trans_barang_trf_so_det d2
+                  INNER JOIN trans_barang_trf_header h2 ON h2.id = d2.id_header
+                  LEFT JOIN ref_gudang g2 ON g2.id = h2.id_gudang_asal
+                  WHERE d2.kode_sales_order = tso.kode_sales_order
+                    AND h2.active = 1
+                    AND h2.status = 1
+                    {$corpWhere}
+              )
+            GROUP BY rk.nama, tso.style, color, ru.kode_ukuran, tso.kode_sales_order, tso.tgl_transaksi
+        ";
+
+        $sqlUntransferredSpl = "
+            SELECT
+                COALESCE(rk.nama, '-') AS buyer,
+                COALESCE(ts.style, '-') AS style,
+                '-' AS perusahaan,
+                0 AS id_perusahaan,
+                '-' AS proses,
+                '-' AS nama_operator,
+                COALESCE(NULLIF(CONCAT_WS('~',
+                    NULLIF(rw1.kode_warna, ''), NULLIF(rw2.kode_warna, ''), NULLIF(rw3.kode_warna, ''), NULLIF(rw4.kode_warna, ''),
+                    NULLIF(rw5.kode_warna, ''), NULLIF(rw6.kode_warna, ''), NULLIF(rw7.kode_warna, ''), NULLIF(rw8.kode_warna, '')
+                ), ''), '-') AS color,
+                COALESCE(ru.kode_ukuran, '-') AS kode_ukuran,
+                1 AS print_type,
+                0 AS qty,
+                0 AS qty_terima,
+                ts.kode_sample AS kode,
+                ts.tgl_transaksi,
+                SUM(COALESCE(tsu.qty, 0)) AS qty_ref
+            FROM trans_sample ts
+            LEFT JOIN ref_konsumen rk ON rk.id = ts.id_konsumen
+            LEFT JOIN trans_sample_ukuran tsu ON tsu.id_sample = ts.id
+            LEFT JOIN ref_ukuran ru ON ru.id = tsu.id_ukuran
+            LEFT JOIN trans_sample_det tsd ON tsd.id = tsu.id_sample_det
+            LEFT JOIN ref_barang bsub1 ON bsub1.id = tsd.id_barang_1
+            LEFT JOIN ref_barang bsub2 ON bsub2.id = tsd.id_barang_2
+            LEFT JOIN ref_barang bsub3 ON bsub3.id = tsd.id_barang_3
+            LEFT JOIN ref_barang bsub4 ON bsub4.id = tsd.id_barang_4
+            LEFT JOIN ref_barang bsub5 ON bsub5.id = tsd.id_barang_5
+            LEFT JOIN ref_barang bsub6 ON bsub6.id = tsd.id_barang_6
+            LEFT JOIN ref_barang bsub7 ON bsub7.id = tsd.id_barang_7
+            LEFT JOIN ref_barang bsub8 ON bsub8.id = tsd.id_barang_8
+            LEFT JOIN ref_warna rw1 ON rw1.id = COALESCE(bsub1.id_warna, tsd.id_warna_1)
+            LEFT JOIN ref_warna rw2 ON rw2.id = COALESCE(bsub2.id_warna, tsd.id_warna_2)
+            LEFT JOIN ref_warna rw3 ON rw3.id = COALESCE(bsub3.id_warna, tsd.id_warna_3)
+            LEFT JOIN ref_warna rw4 ON rw4.id = COALESCE(bsub4.id_warna, tsd.id_warna_4)
+            LEFT JOIN ref_warna rw5 ON rw5.id = COALESCE(bsub5.id_warna, tsd.id_warna_5)
+            LEFT JOIN ref_warna rw6 ON rw6.id = COALESCE(bsub6.id_warna, tsd.id_warna_6)
+            LEFT JOIN ref_warna rw7 ON rw7.id = COALESCE(bsub7.id_warna, tsd.id_warna_7)
+            LEFT JOIN ref_warna rw8 ON rw8.id = COALESCE(bsub8.id_warna, tsd.id_warna_8)
+            WHERE ts.active = 1
+              {$dateWhereSpl}
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM trans_barang_trf_so_det d2
+                  INNER JOIN trans_barang_trf_header h2 ON h2.id = d2.id_header
+                  LEFT JOIN ref_gudang g2 ON g2.id = h2.id_gudang_asal
+                  WHERE d2.kode_sales_order = ts.kode_sample
+                    AND h2.active = 1
+                    AND h2.status = 1
+                    {$corpWhere}
+              )
+            GROUP BY rk.nama, ts.style, color, ru.kode_ukuran, ts.kode_sample, ts.tgl_transaksi
+        ";
+
+        $finalSql = "
+            SELECT * FROM (
+                {$sqlTransferred}
+                UNION ALL
+                {$sqlUntransferredSo}
+                UNION ALL
+                {$sqlUntransferredSpl}
+            ) all_rows
+            ORDER BY tgl_transaksi ASC, kode ASC
+        ";
+
+        return $db->query($finalSql)->getResult();
     }
 
     public function get_export_monitoring_bahan_baku($from_date = null, $to_date = null, $id_perusahaan = null)
@@ -1764,10 +1907,6 @@ class ItemTransferModel extends \App\Models\PrModel
                     ->where('ts.tgl_transaksi >=', $from_date)
                     ->where('ts.tgl_transaksi <=', $to_date)
                 ->groupEnd()
-                ->orGroupStart()
-                    ->where('tbth.tanggal >=', $from_date)
-                    ->where('tbth.tanggal <=', $to_date)
-                ->groupEnd()
             ->groupEnd();
         }
 
@@ -1817,10 +1956,97 @@ class ItemTransferModel extends \App\Models\PrModel
             'qty_ref'
         ]);
 
-        $builder->orderBy('tgl_transaksi', 'ASC');
-        $builder->orderBy('kode', 'ASC');
+        $sqlTransferred = $builder->getCompiledSelect(false);
+        $corpWhereBaku = $this->buildCorpFilterSql('g_asal2', $id_perusahaan);
+        $dateWhereSo = (!empty($from_date) && !empty($to_date))
+            ? " AND tso.tgl_transaksi >= " . $db->escape($from_date) . " AND tso.tgl_transaksi <= " . $db->escape($to_date)
+            : "";
+        $dateWhereSpl = (!empty($from_date) && !empty($to_date))
+            ? " AND ts.tgl_transaksi >= " . $db->escape($from_date) . " AND ts.tgl_transaksi <= " . $db->escape($to_date)
+            : "";
 
-        return $builder->get()->getResult();
+        $sqlUntransferredBakuSo = "
+            SELECT
+                tso.kode_sales_order AS kode,
+                tso.tgl_transaksi,
+                'PRODUKSI' AS tipe,
+                COALESCE(rk.nama, '-') AS buyer,
+                COALESCE(tso.deskripsi, tso.style, '-') AS style,
+                '-' AS perusahaan,
+                0 AS id_perusahaan,
+                '-' AS proses,
+                '-' AS nama_operator,
+                '-' AS color,
+                1 AS print_type,
+                0 AS qty_ref,
+                0 AS qty,
+                0 AS qty_retur
+            FROM trans_sales_order tso
+            LEFT JOIN ref_konsumen rk ON rk.id = tso.id_konsumen
+            WHERE tso.active = 1
+              {$dateWhereSo}
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM trans_barang_trf_detail td2
+                  INNER JOIN trans_barang_trf_header h2 ON h2.id = td2.id_header
+                  LEFT JOIN ref_gudang g_asal2 ON g_asal2.id = h2.id_gudang_asal
+                  LEFT JOIN trans_walkorder two2 ON two2.kode_walkorder = td2.kode_walkorder
+                  LEFT JOIN (SELECT id_header, MIN(kode_sales_order) AS kode_sales_order FROM trans_barang_trf_so_det GROUP BY id_header) tbso2 ON tbso2.id_header = h2.id
+                  WHERE COALESCE(two2.ref_kode, tbso2.kode_sales_order) = tso.kode_sales_order
+                    AND h2.status = 1
+                    AND h2.active = 1
+                    AND td2.active = 1
+                    {$corpWhereBaku}
+              )
+        ";
+
+        $sqlUntransferredBakuSpl = "
+            SELECT
+                ts.kode_sample AS kode,
+                ts.tgl_transaksi,
+                'PRODUKSI' AS tipe,
+                COALESCE(rk.nama, '-') AS buyer,
+                COALESCE(ts.deskripsi, ts.style, '-') AS style,
+                '-' AS perusahaan,
+                0 AS id_perusahaan,
+                '-' AS proses,
+                '-' AS nama_operator,
+                '-' AS color,
+                1 AS print_type,
+                0 AS qty_ref,
+                0 AS qty,
+                0 AS qty_retur
+            FROM trans_sample ts
+            LEFT JOIN ref_konsumen rk ON rk.id = ts.id_konsumen
+            WHERE ts.active = 1
+              {$dateWhereSpl}
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM trans_barang_trf_detail td2
+                  INNER JOIN trans_barang_trf_header h2 ON h2.id = td2.id_header
+                  LEFT JOIN ref_gudang g_asal2 ON g_asal2.id = h2.id_gudang_asal
+                  LEFT JOIN trans_walkorder two2 ON two2.kode_walkorder = td2.kode_walkorder
+                  LEFT JOIN (SELECT id_header, MIN(kode_sales_order) AS kode_sales_order FROM trans_barang_trf_so_det GROUP BY id_header) tbso2 ON tbso2.id_header = h2.id
+                  WHERE COALESCE(two2.ref_kode, tbso2.kode_sales_order) = ts.kode_sample
+                    AND h2.status = 1
+                    AND h2.active = 1
+                    AND td2.active = 1
+                    {$corpWhereBaku}
+              )
+        ";
+
+        $finalSql = "
+            SELECT * FROM (
+                {$sqlTransferred}
+                UNION ALL
+                {$sqlUntransferredBakuSo}
+                UNION ALL
+                {$sqlUntransferredBakuSpl}
+            ) all_baku
+            ORDER BY tgl_transaksi ASC, kode ASC
+        ";
+
+        return $db->query($finalSql)->getResult();
     }
 
     function get_trf_data($from_date = null, $to_date = null, $idProses = null, $idOperator = null, $approved = null)
@@ -2674,41 +2900,123 @@ class ItemTransferModel extends \App\Models\PrModel
 
         $sqlBtm = $subBtm->getCompiledSelect(false);
 
-        // Gabungkan Kirim (t) dan BTM (m)
+        $corpWhere = $this->buildCorpFilterSql('rg_asal2', $id_perusahaan);
+        $dateWhereSo = (!empty($from_date) && !empty($to_date))
+            ? " AND tso.tgl_transaksi >= " . $db->escape($from_date) . " AND tso.tgl_transaksi <= " . $db->escape($to_date)
+            : "";
+        $dateWhereSpl = (!empty($from_date) && !empty($to_date))
+            ? " AND ts.tgl_transaksi >= " . $db->escape($from_date) . " AND ts.tgl_transaksi <= " . $db->escape($to_date)
+            : "";
+
+        $sqlUntransferredCmt = "
+            SELECT
+                0 AS id_cmt,
+                '-' AS nama_cmt,
+                0 AS id_proses,
+                '-' AS nama_proses,
+                0 AS id_perusahaan,
+                '-' AS perusahaan,
+                tso.kode_sales_order AS kode_sales_order,
+                COALESCE(rk.nama, '-') AS nama_konsumen,
+                COALESCE(tso.style, '-') AS style,
+                '-' AS color,
+                '-' AS kode_ukuran,
+                0 AS qty_transfer_normal,
+                0 AS qty_reject,
+                0 AS qty_transfer_total,
+                0 AS qty_terima,
+                0 AS qty_sisa
+            FROM trans_sales_order tso
+            LEFT JOIN ref_konsumen rk ON rk.id = tso.id_konsumen
+            WHERE tso.active = 1
+              {$dateWhereSo}
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM trans_barang_trf_so_det d2
+                  INNER JOIN trans_barang_trf_header h2 ON h2.id = d2.id_header
+                  LEFT JOIN ref_gudang rg_asal2 ON rg_asal2.id = h2.id_gudang_asal
+                  LEFT JOIN ref_gudang rg_tujuan2 ON rg_tujuan2.id = h2.id_gudang_tujuan
+                  WHERE d2.kode_sales_order = tso.kode_sales_order
+                    AND h2.status = 1
+                    AND h2.active = 1
+                    AND NOT (rg_asal2.tipe = 2 AND rg_tujuan2.tipe = 1)
+                    {$corpWhere}
+              )
+            UNION ALL
+            SELECT
+                0 AS id_cmt,
+                '-' AS nama_cmt,
+                0 AS id_proses,
+                '-' AS nama_proses,
+                0 AS id_perusahaan,
+                '-' AS perusahaan,
+                ts.kode_sample AS kode_sales_order,
+                COALESCE(rk.nama, '-') AS nama_konsumen,
+                COALESCE(ts.style, '-') AS style,
+                '-' AS color,
+                '-' AS kode_ukuran,
+                0 AS qty_transfer_normal,
+                0 AS qty_reject,
+                0 AS qty_transfer_total,
+                0 AS qty_terima,
+                0 AS qty_sisa
+            FROM trans_sample ts
+            LEFT JOIN ref_konsumen rk ON rk.id = ts.id_konsumen
+            WHERE ts.active = 1
+              {$dateWhereSpl}
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM trans_barang_trf_so_det d2
+                  INNER JOIN trans_barang_trf_header h2 ON h2.id = d2.id_header
+                  LEFT JOIN ref_gudang rg_asal2 ON rg_asal2.id = h2.id_gudang_asal
+                  LEFT JOIN ref_gudang rg_tujuan2 ON rg_tujuan2.id = h2.id_gudang_tujuan
+                  WHERE d2.kode_sales_order = ts.kode_sample
+                    AND h2.status = 1
+                    AND h2.active = 1
+                    AND NOT (rg_asal2.tipe = 2 AND rg_tujuan2.tipe = 1)
+                    {$corpWhere}
+              )
+        ";
+
+        // Gabungkan Kirim (t) dan BTM (m) + SO/Sample yang belum ada transfer ke CMT
         $finalQuery = "
-            SELECT 
-                t.id_cmt,
-                t.nama_cmt,
-                t.id_proses,
-                t.nama_proses,
-                t.id_perusahaan,
-                t.perusahaan,
-                t.kode_sales_order,
-                t.nama_konsumen,
-                t.style,
-                t.color,
-                t.kode_ukuran,
-                t.qty_transfer_normal,
-                t.qty_reject,
-                t.qty_transfer_total,
-                COALESCE(m.qty_terima, 0) AS qty_terima,
-                (t.qty_transfer_normal - COALESCE(m.qty_terima, 0)) AS qty_sisa
-            FROM ({$sqlTrf}) t
-            LEFT JOIN ({$sqlBtm}) m 
-                ON m.id_cmt = t.id_cmt
-                AND m.id_proses = t.id_proses
-                AND m.id_perusahaan = t.id_perusahaan
-                AND m.kode_sales_order = t.kode_sales_order
-                AND m.color = t.color
-                AND m.kode_ukuran = t.kode_ukuran
+            SELECT * FROM (
+                SELECT 
+                    t.id_cmt,
+                    t.nama_cmt,
+                    t.id_proses,
+                    t.nama_proses,
+                    t.id_perusahaan,
+                    t.perusahaan,
+                    t.kode_sales_order,
+                    t.nama_konsumen,
+                    t.style,
+                    t.color,
+                    t.kode_ukuran,
+                    t.qty_transfer_normal,
+                    t.qty_reject,
+                    t.qty_transfer_total,
+                    COALESCE(m.qty_terima, 0) AS qty_terima,
+                    (t.qty_transfer_normal - COALESCE(m.qty_terima, 0)) AS qty_sisa
+                FROM ({$sqlTrf}) t
+                LEFT JOIN ({$sqlBtm}) m 
+                    ON m.id_cmt = t.id_cmt
+                    AND m.id_proses = t.id_proses
+                    AND m.id_perusahaan = t.id_perusahaan
+                    AND m.kode_sales_order = t.kode_sales_order
+                    AND m.color = t.color
+                    AND m.kode_ukuran = t.kode_ukuran
+                UNION ALL
+                {$sqlUntransferredCmt}
+            ) all_cmt
             ORDER BY 
-                t.id_perusahaan ASC,
-                t.nama_cmt ASC,
-                t.nama_proses ASC,
-                t.kode_sales_order ASC,
-                t.style ASC,
-                t.color ASC,
-                t.kode_ukuran ASC
+                id_perusahaan ASC,
+                nama_cmt ASC,
+                nama_proses ASC,
+                kode_sales_order ASC,
+                style ASC,
+                color ASC,
+                kode_ukuran ASC
         ";
 
         return $db->query($finalQuery)->getResult();

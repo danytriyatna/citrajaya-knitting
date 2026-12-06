@@ -2476,7 +2476,9 @@ class ItemTransfer extends BaseController
                 $qtySisa = $qtyTrfNormal - $qtyTrm;
 
                 $statusStr = "TUNTAS";
-                if ($qtySisa > 0) {
+                if ($qtyTrfNormal == 0 && $qtyReject == 0 && $qtyTrm == 0) {
+                    $statusStr = "BELUM TRANSFER";
+                } elseif ($qtySisa > 0) {
                     $statusStr = ($qtyTrm == 0) ? "BELUM TERIMA" : "SEBAGIAN";
                 } elseif ($qtySisa < 0) {
                     $statusStr = "LEBIH TERIMA";

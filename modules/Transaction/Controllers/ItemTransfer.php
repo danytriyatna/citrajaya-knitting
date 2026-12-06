@@ -1814,17 +1814,17 @@ class ItemTransfer extends BaseController
         $sheetBaku->setTitle('Bahan Baku');
 
         // Header Informasi Dokumen Sheet 2
-        $sheetBaku->mergeCells('A1:O1');
+        $sheetBaku->mergeCells('A1:N1');
         $sheetBaku->setCellValue('A1', 'REKAPITULASI MONITORING TRANSFER BAHAN BAKU');
         $sheetBaku->getStyle('A1')->getFont()->setName('Arial Narrow')->setSize(13)->setBold(true);
         $sheetBaku->getStyle('A1')->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
-        $sheetBaku->mergeCells('A2:O2');
+        $sheetBaku->mergeCells('A2:N2');
         $sheetBaku->setCellValue('A2', 'PERUSAHAAN : ' . strtoupper($nama_perusahaan));
         $sheetBaku->getStyle('A2')->getFont()->setName('Arial Narrow')->setSize(11)->setBold(true);
         $sheetBaku->getStyle('A2')->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
-        $sheetBaku->mergeCells('A3:O3');
+        $sheetBaku->mergeCells('A3:N3');
         $sheetBaku->setCellValue('A3', 'PERIODE : ' . $title);
         $sheetBaku->getStyle('A3')->getFont()->setName('Arial Narrow')->setSize(10)->setBold(true);
         $sheetBaku->getStyle('A3')->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
@@ -1838,16 +1838,15 @@ class ItemTransfer extends BaseController
             ->setCellValue('G4', 'PROSES')
             ->setCellValue('H4', 'CMT')
             ->setCellValue('I4', 'WARNA')
-            ->setCellValue('J4', 'QTY SO/SPL')
-            ->setCellValue('K4', 'QTY KIRIM')
-            ->setCellValue('L4', 'QTY RETUR')
-            ->setCellValue('M4', 'QTY NETTO')
-            ->setCellValue('N4', 'QTY PAKAI')
-            ->setCellValue('O4', 'QTY SISA');
+            ->setCellValue('J4', 'QTY KIRIM')
+            ->setCellValue('K4', 'QTY RETUR')
+            ->setCellValue('L4', 'QTY NETTO')
+            ->setCellValue('M4', 'QTY PAKAI')
+            ->setCellValue('N4', 'QTY SISA');
 
         $sheetBaku->freezePane('D5');
-        $sheetBaku->getStyle('A:O')->getAlignment()->setWrapText(true);
-        $sheetBaku->getStyle('A4:O4')->applyFromArray($styleArray_header);
+        $sheetBaku->getStyle('A:N')->getAlignment()->setWrapText(true);
+        $sheetBaku->getStyle('A4:N4')->applyFromArray($styleArray_header);
 
         $sheetBaku->getColumnDimension('A')->setWidth(16);
         $sheetBaku->getColumnDimension('B')->setWidth(20);
@@ -1863,12 +1862,11 @@ class ItemTransfer extends BaseController
         $sheetBaku->getColumnDimension('L')->setWidth(15);
         $sheetBaku->getColumnDimension('M')->setWidth(15);
         $sheetBaku->getColumnDimension('N')->setWidth(15);
-        $sheetBaku->getColumnDimension('O')->setWidth(15);
 
-        $sheetBaku->getStyle('A4:O4')->getFont()->setName('Arial Narrow')->setSize('12')->setBold(true);
-        $sheetBaku->getStyle('A4:O4')->getProtection()->setLocked(\PhpOffice\PhpSpreadsheet\Style\Protection::PROTECTION_UNPROTECTED);
+        $sheetBaku->getStyle('A4:N4')->getFont()->setName('Arial Narrow')->setSize('12')->setBold(true);
+        $sheetBaku->getStyle('A4:N4')->getProtection()->setLocked(\PhpOffice\PhpSpreadsheet\Style\Protection::PROTECTION_UNPROTECTED);
 
-        for ($i = 0; $i < 15; $i++) {
+        for ($i = 0; $i < 14; $i++) {
             $sheetBaku->getStyle($indexs[$i] . '4')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
                 ->getStartColor()->setARGB('C5D9F1');
             $sheetBaku->getStyle($indexs[$i] . '4')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
@@ -1909,14 +1907,13 @@ class ItemTransfer extends BaseController
                 ->setCellValue('G' . $ixBaku, !empty($r->proses) ? $r->proses : '-')
                 ->setCellValue('H' . $ixBaku, !empty($r->nama_operator) ? $r->nama_operator : '-')
                 ->setCellValue('I' . $ixBaku, !empty($r->color) ? $r->color : '-')
-                ->setCellValue('J' . $ixBaku, !empty($r->qty_ref) ? $r->qty_ref : 0)
-                ->setCellValue('K' . $ixBaku, $qtyKirim)
-                ->setCellValue('L' . $ixBaku, $qtyRetur)
-                ->setCellValue('M' . $ixBaku, $qtyNetto)
-                ->setCellValue('N' . $ixBaku, $qtyPakai)
-                ->setCellValue('O' . $ixBaku, $qtySisa);
+                ->setCellValue('J' . $ixBaku, $qtyKirim)
+                ->setCellValue('K' . $ixBaku, $qtyRetur)
+                ->setCellValue('L' . $ixBaku, $qtyNetto)
+                ->setCellValue('M' . $ixBaku, $qtyPakai)
+                ->setCellValue('N' . $ixBaku, $qtySisa);
 
-            $sheetBaku->getStyle('A' . $ixBaku . ':O' . $ixBaku)->applyFromArray($stylexArray);
+            $sheetBaku->getStyle('A' . $ixBaku . ':N' . $ixBaku)->applyFromArray($stylexArray);
             $sheetBaku->getStyle('C' . $ixBaku)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
             $ixBaku++;
@@ -1924,7 +1921,7 @@ class ItemTransfer extends BaseController
 
         $sheetBaku->setCellValue('A' . $lengthBaku, "Total");
         $sheetBaku->mergeCells('A' . $lengthBaku . ':I' . $lengthBaku);
-        $sheetBaku->getStyle('A' . $lengthBaku . ':O' . $lengthBaku)->applyFromArray($stylexArrayFooter);
+        $sheetBaku->getStyle('A' . $lengthBaku . ':N' . $lengthBaku)->applyFromArray($stylexArrayFooter);
 
         if (!empty($resultsBaku)) {
             $sheetBaku->setCellValue('J' . $lengthBaku, '=SUM(J' . $startRowBaku . ':J' . ($lengthBaku - 1) . ')');
@@ -1932,14 +1929,12 @@ class ItemTransfer extends BaseController
             $sheetBaku->setCellValue('L' . $lengthBaku, '=SUM(L' . $startRowBaku . ':L' . ($lengthBaku - 1) . ')');
             $sheetBaku->setCellValue('M' . $lengthBaku, '=SUM(M' . $startRowBaku . ':M' . ($lengthBaku - 1) . ')');
             $sheetBaku->setCellValue('N' . $lengthBaku, '=SUM(N' . $startRowBaku . ':N' . ($lengthBaku - 1) . ')');
-            $sheetBaku->setCellValue('O' . $lengthBaku, '=SUM(O' . $startRowBaku . ':O' . ($lengthBaku - 1) . ')');
         } else {
             $sheetBaku->setCellValue('J' . $lengthBaku, 0);
             $sheetBaku->setCellValue('K' . $lengthBaku, 0);
             $sheetBaku->setCellValue('L' . $lengthBaku, 0);
             $sheetBaku->setCellValue('M' . $lengthBaku, 0);
             $sheetBaku->setCellValue('N' . $lengthBaku, 0);
-            $sheetBaku->setCellValue('O' . $lengthBaku, 0);
         }
 
         $sheets->setActiveSheetIndex(0);

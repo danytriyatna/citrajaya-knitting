@@ -1837,7 +1837,7 @@ class ItemTransfer extends BaseController
             ->setCellValue('F4', 'PERUSAHAAN')
             ->setCellValue('G4', 'PROSES')
             ->setCellValue('H4', 'CMT')
-            ->setCellValue('I4', 'WARNA')
+            ->setCellValue('I4', 'NAMA BARANG')
             ->setCellValue('J4', 'QTY KIRIM')
             ->setCellValue('K4', 'QTY RETUR')
             ->setCellValue('L4', 'QTY NETTO')

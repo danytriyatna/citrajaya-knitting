@@ -1875,7 +1875,8 @@ class ItemTransferModel extends \App\Models\PrModel
         $subBuilder->join('ref_perusahaan rp', 'rp.id = COALESCE(CASE WHEN (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN g_tujuan.id_perusahaan ELSE g_asal.id_perusahaan END, tbth.id_perusahaan, 1)', 'left');
 
         $corpExpr = "COALESCE(CASE WHEN (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN g_tujuan.id_perusahaan ELSE g_asal.id_perusahaan END, tbth.id_perusahaan, 1)";
-        $cmtKeyExpr = "COALESCE(tbth.id_cmt, CASE WHEN (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN g_asal.id_cmt ELSE g_tujuan.id_cmt END, 0)";
+        $isFromCorpFactory = "(g_asal.tipe = 1 AND COALESCE(g_asal.id_perusahaan, 1) = ({$corpExpr}))";
+        $isToCorpFactory   = "(g_tujuan.tipe = 1 AND COALESCE(g_tujuan.id_perusahaan, 1) = ({$corpExpr}))";
 
         $subBuilder->select([
             "COALESCE(two.ref_kode, tbso_agg.kode_sales_order, '-') AS kode",
@@ -1887,13 +1888,12 @@ class ItemTransferModel extends \App\Models\PrModel
             "({$corpExpr}) AS id_perusahaan",
             "COALESCE(jpp.nama, '-') AS proses",
             "COALESCE(ro.nama_operator, ro_tujuan.nama_operator, ro_asal.nama_operator, '-') AS nama_operator",
-            "({$cmtKeyExpr}) AS id_cmt_key",
             "tbtd.id_barang",
             "rb.nama_barang AS color",
             "COALESCE(tbth.tipe, 1) AS print_type",
             "0 AS qty_ref",
-            "CASE WHEN NOT (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN tbtd.qty ELSE 0 END AS qty",
-            "CASE WHEN (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN tbtd.qty ELSE 0 END AS qty_retur"
+            "CASE WHEN ({$isFromCorpFactory} AND NOT {$isToCorpFactory}) THEN tbtd.qty ELSE 0 END AS qty",
+            "CASE WHEN ({$isToCorpFactory} AND NOT {$isFromCorpFactory}) THEN tbtd.qty ELSE 0 END AS qty_retur"
         ]);
 
         $subBuilder->where('tbth.status', 1);
@@ -1937,7 +1937,6 @@ class ItemTransferModel extends \App\Models\PrModel
             'id_perusahaan',
             'proses',
             'nama_operator',
-            'id_cmt_key',
             'id_barang',
             'color',
             'print_type',
@@ -1956,7 +1955,6 @@ class ItemTransferModel extends \App\Models\PrModel
             'id_perusahaan',
             'proses',
             'nama_operator',
-            'id_cmt_key',
             'id_barang',
             'color',
             'print_type',
@@ -1967,12 +1965,10 @@ class ItemTransferModel extends \App\Models\PrModel
         $sqlPakai = "
             SELECT
                 COALESCE(two.ref_kode, NULLIF(TRIM(tbh.no_ref_wo), ''), tbso_bk.kode_sales_order) AS kode,
-                COALESCE(tbh.id_cmt, rg.id_cmt, 0) AS id_cmt_key,
                 tbd.id_barang,
                 SUM(tbd.qty) AS qty_pakai
             FROM trans_barang_detail tbd
             INNER JOIN trans_barang_header tbh ON tbh.id = CAST(tbd.id_header AS INTEGER)
-            LEFT JOIN ref_gudang rg ON rg.id = tbh.id_gudang
             LEFT JOIN trans_walkorder two ON two.kode_walkorder = tbh.no_ref_wo
             LEFT JOIN trans_barang_trf_header trf_bk
                 ON NULLIF(TRIM(tbh.no_ref_wo), '') IS NULL
@@ -1986,7 +1982,7 @@ class ItemTransferModel extends \App\Models\PrModel
               AND tbh.active = 1
               AND tbh.status = 1
               AND COALESCE(two.ref_kode, NULLIF(TRIM(tbh.no_ref_wo), ''), tbso_bk.kode_sales_order) IS NOT NULL
-            GROUP BY 1, 2, 3
+            GROUP BY 1, 2
         ";
 
         $sqlTransferred = "
@@ -2007,8 +2003,8 @@ class ItemTransferModel extends \App\Models\PrModel
                 tr.qty_retur,
                 CASE
                     WHEN ROW_NUMBER() OVER (
-                        PARTITION BY tr.kode, tr.id_cmt_key, tr.id_barang
-                        ORDER BY tr.id_perusahaan ASC, tr.proses ASC, tr.print_type ASC
+                        PARTITION BY tr.kode, tr.id_barang
+                        ORDER BY tr.qty DESC, tr.id_perusahaan ASC, tr.proses ASC, tr.print_type ASC
                     ) = 1
                     THEN COALESCE(pk.qty_pakai, 0)
                     ELSE 0
@@ -2016,7 +2012,6 @@ class ItemTransferModel extends \App\Models\PrModel
             FROM ({$sqlTransferredRaw}) tr
             LEFT JOIN ({$sqlPakai}) pk
                 ON pk.kode = tr.kode
-               AND pk.id_cmt_key = tr.id_cmt_key
                AND pk.id_barang = tr.id_barang
         ";
 

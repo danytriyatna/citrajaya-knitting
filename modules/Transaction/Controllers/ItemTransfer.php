@@ -1509,6 +1509,10 @@ class ItemTransfer extends BaseController
     }
 
     public function print_excel_lists($from_date, $to_date){
+        if (!$this->auth->isSuperadmin() && (int) ($this->currentUser->id_perusahaan ?? 1) === 2) {
+            $this->session->setFlashdata('err', 'Akses export Monitoring hanya tersedia untuk P1 / Superadmin.');
+            return redirect()->to('/trans/item-transfer');
+        }
 
         $id = $this->request->getGet('data_id');
         $id_perusahaan = $this->request->getGet('id_perusahaan');
@@ -2311,6 +2315,11 @@ class ItemTransfer extends BaseController
 
     public function print_excel_sisa_cmt($from_date, $to_date)
     {
+        if (!$this->auth->isSuperadmin() && (int) ($this->currentUser->id_perusahaan ?? 1) === 2) {
+            $this->session->setFlashdata('err', 'Akses export Sisa Transfer CMT hanya tersedia untuk P1 / Superadmin.');
+            return redirect()->to('/trans/item-transfer');
+        }
+
         $id_perusahaan = $this->request->getGet('id_perusahaan');
 
         $nama_perusahaan = "Semua Perusahaan";

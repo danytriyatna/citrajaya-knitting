@@ -83,11 +83,16 @@
               <input type="text" id="to_date" name="to_date" class="form-control datepickerx" placeholder="TO DATE">
             </div>
 
+            <?php $isUserP2 = empty($superadmin) && (int) ($user_perusahaan ?? 1) === 2; ?>
             <div class="col-sm-2 mb-3">
               <select id="export_type" class="form-control">
-                <option value="1" selected>Type: Monitoring</option>
-                <option value="2">Type: Transaksi</option>
-                <option value="3">Type: Sisa Transfer CMT</option>
+                <?php if (!$isUserP2) : ?>
+                  <option value="1" selected>Type: Monitoring</option>
+                  <option value="2">Type: Transaksi</option>
+                  <option value="3">Type: Sisa Transfer CMT</option>
+                <?php else : ?>
+                  <option value="2" selected>Type: Transaksi</option>
+                <?php endif; ?>
               </select>
             </div>
 

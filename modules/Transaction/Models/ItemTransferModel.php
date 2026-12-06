@@ -1890,7 +1890,7 @@ class ItemTransferModel extends \App\Models\PrModel
             "COALESCE(rp.nama_perusahaan, CASE WHEN ({$corpExpr}) = 2 THEN 'Citra Knitt' ELSE 'PT Citra Jaya Kniting' END) AS perusahaan",
             "({$corpExpr}) AS id_perusahaan",
             "COALESCE(jpp.nama, '-') AS proses",
-            "COALESCE(ro.nama_operator, ro_tujuan.nama_operator, ro_asal.nama_operator, '-') AS nama_operator",
+            "CASE WHEN (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN COALESCE(ro_asal.nama_operator, ro.nama_operator, ro_tujuan.nama_operator, '-') ELSE COALESCE(ro.nama_operator, ro_tujuan.nama_operator, ro_asal.nama_operator, '-') END AS nama_operator",
             "tbtd.id_barang",
             "rb.nama_barang AS color",
             "COALESCE(tbth.tipe, 1) AS print_type",
@@ -1938,7 +1938,7 @@ class ItemTransferModel extends \App\Models\PrModel
             'style',
             'perusahaan',
             'id_perusahaan',
-            'proses',
+            "COALESCE(NULLIF(STRING_AGG(DISTINCT NULLIF(proses, '-'), ', '), ''), '-') AS proses",
             'nama_operator',
             'id_barang',
             'color',
@@ -1956,7 +1956,6 @@ class ItemTransferModel extends \App\Models\PrModel
             'style',
             'perusahaan',
             'id_perusahaan',
-            'proses',
             'nama_operator',
             'id_barang',
             'color',
@@ -2007,7 +2006,7 @@ class ItemTransferModel extends \App\Models\PrModel
                 CASE
                     WHEN ROW_NUMBER() OVER (
                         PARTITION BY tr.kode, tr.id_barang
-                        ORDER BY tr.qty DESC, tr.id_perusahaan ASC, tr.proses ASC, tr.print_type ASC
+                        ORDER BY tr.qty DESC, tr.id_perusahaan ASC, tr.print_type ASC
                     ) = 1
                     THEN COALESCE(pk.qty_pakai, 0)
                     ELSE 0

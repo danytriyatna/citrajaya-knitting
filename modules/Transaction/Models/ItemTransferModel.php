@@ -3084,4 +3084,99 @@ class ItemTransferModel extends \App\Models\PrModel
         return $db->query($finalQuery)->getResult();
     }
 
+    /**
+     * Laporan Penerimaan Transfer dari sudut pandang Gudang Tujuan (Penerima):
+     * - Filter periode tanggal mengacu pada tanggal transfer (tbth.tanggal).
+     * - Filter perusahaan mengacu pada perusahaan milik GUDANG TUJUAN (rg_tujuan.id_perusahaan).
+     * - Menampilkan Gudang Asal (From) dan Gudang Tujuan (To), beserta qty transfer,
+     *   qty terima dari BTM yang mereferensikan transfer tsb, dan qty belum diterima.
+     */
+    public function get_export_penerimaan($from_date = null, $to_date = null, $id_perusahaan = null)
+    {
+        $db = $this->db;
+
+        $corpWhere = $this->buildCorpFilterSql('rg_tujuan', $id_perusahaan);
+        $dateWhere = (!empty($from_date) && !empty($to_date))
+            ? " AND tbth.tanggal >= " . $db->escape($from_date) . " AND tbth.tanggal <= " . $db->escape($to_date)
+            : "";
+
+        $sql = "
+            WITH trf_agg AS (
+                SELECT
+                    tbth.id AS id_trf,
+                    tbth.kode_transaksi,
+                    tbth.tanggal,
+                    COALESCE(rg_asal.nama_gudang, '-') AS gudang_asal,
+                    COALESCE(rg_tujuan.nama_gudang, '-') AS gudang_tujuan,
+                    COALESCE(ro.nama_operator, ro_tujuan.nama_operator, ro_asal.nama_operator, '-') AS nama_cmt,
+                    COALESCE(jp.nama, '-') AS nama_proses,
+                    tbtsd.kode_sales_order,
+                    COALESCE(tbtsd.style, '-') AS style,
+                    COALESCE(tbtsd.color, '-') AS color,
+                    COALESCE(tbtsd.kode_ukuran, '-') AS kode_ukuran,
+                    SUM(CASE WHEN tbtsd.is_reject = 0 OR tbtsd.is_reject IS NULL THEN tbtsd.qty ELSE 0 END) AS qty_transfer,
+                    SUM(CASE WHEN tbtsd.is_reject = 1 THEN tbtsd.qty ELSE 0 END) AS qty_reject
+                FROM trans_barang_trf_so_det tbtsd
+                INNER JOIN trans_barang_trf_header tbth ON tbth.id = tbtsd.id_header
+                LEFT JOIN ref_gudang rg_asal ON rg_asal.id = tbth.id_gudang_asal
+                LEFT JOIN ref_gudang rg_tujuan ON rg_tujuan.id = tbth.id_gudang_tujuan
+                LEFT JOIN ref_operator ro ON ro.id = tbth.id_cmt
+                LEFT JOIN ref_operator ro_asal ON ro_asal.id = rg_asal.id_cmt
+                LEFT JOIN ref_operator ro_tujuan ON ro_tujuan.id = rg_tujuan.id_cmt
+                LEFT JOIN _jenis_proses_produksi jp ON jp.id = tbth.id_proses
+                WHERE tbth.status = 1
+                  AND tbth.active = 1
+                  {$dateWhere}
+                  {$corpWhere}
+                GROUP BY
+                    tbth.id, tbth.kode_transaksi, tbth.tanggal,
+                    rg_asal.nama_gudang, rg_tujuan.nama_gudang,
+                    ro.nama_operator, ro_tujuan.nama_operator, ro_asal.nama_operator,
+                    jp.nama, tbtsd.kode_sales_order, tbtsd.style, tbtsd.color, tbtsd.kode_ukuran
+            ),
+            btm_agg AS (
+                SELECT
+                    COALESCE(NULLIF(tbh.id_ref_trf, 0), trf_ref.id) AS id_trf,
+                    tbmp.kode_sales_order,
+                    COALESCE(tbmp.color, '-') AS color,
+                    COALESCE(tbmp.kode_ukuran, '-') AS kode_ukuran,
+                    SUM(tbmp.qty) AS qty_terima,
+                    STRING_AGG(DISTINCT tbh.kode_transaksi, ', ' ORDER BY tbh.kode_transaksi) AS no_btm
+                FROM trans_barang_masuk_produksi tbmp
+                INNER JOIN trans_barang_header tbh ON tbh.id = tbmp.id_header
+                LEFT JOIN trans_barang_trf_header trf_ref
+                    ON NULLIF(tbh.id_ref_trf, 0) IS NULL AND trf_ref.kode_transaksi = tbh.no_ref_trf
+                WHERE tbh.status = 1
+                  AND tbh.active = 1
+                  AND (NULLIF(tbh.id_ref_trf, 0) IS NOT NULL OR NULLIF(TRIM(tbh.no_ref_trf), '') IS NOT NULL)
+                GROUP BY 1, 2, 3, 4
+            )
+            SELECT
+                t.kode_transaksi,
+                t.tanggal,
+                t.gudang_asal,
+                t.gudang_tujuan,
+                t.nama_cmt,
+                t.nama_proses,
+                t.kode_sales_order,
+                t.style,
+                t.color,
+                t.kode_ukuran,
+                t.qty_transfer,
+                t.qty_reject,
+                COALESCE(b.qty_terima, 0) AS qty_terima,
+                (t.qty_transfer - COALESCE(b.qty_terima, 0)) AS qty_sisa,
+                COALESCE(b.no_btm, '-') AS no_btm
+            FROM trf_agg t
+            LEFT JOIN btm_agg b
+                ON b.id_trf = t.id_trf
+               AND b.kode_sales_order = t.kode_sales_order
+               AND b.color = t.color
+               AND b.kode_ukuran = t.kode_ukuran
+            ORDER BY t.tanggal ASC, t.kode_transaksi ASC, t.kode_sales_order ASC, t.color ASC, t.kode_ukuran ASC
+        ";
+
+        return $db->query($sql)->getResult();
+    }
+
 }

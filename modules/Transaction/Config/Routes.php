@@ -122,6 +122,7 @@ $routes->group('trans/item-transfer', ['namespace' => 'Modules\Transaction\Contr
   $routes->get('print_excel_lists/(:any)/(:any)', 'ItemTransfer::print_excel_lists/$1/$2');
   $routes->get('print_excel_trans/(:any)/(:any)', 'ItemTransfer::print_excel_trans/$1/$2');
   $routes->get('print_excel_sisa_cmt/(:any)/(:any)', 'ItemTransfer::print_excel_sisa_cmt/$1/$2');
+  $routes->get('print_excel_penerimaan/(:any)/(:any)', 'ItemTransfer::print_excel_penerimaan/$1/$2');
 
    $routes->post('cari_produk', 'ItemTransfer::getDataProduksiItem');
   $routes->post('src_produk', 'ItemTransfer::getCariProduk');

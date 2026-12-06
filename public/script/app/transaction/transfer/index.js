@@ -95,7 +95,13 @@ $(document).ready(function () {
 
         elExport.empty();
         if (corp === "2") {
-            elExport.append($("<option>", { value: "2", text: "Type: Transaksi", selected: true }));
+            elExport.append($("<option>", { value: "2", text: "Type: Transaksi" }));
+            elExport.append($("<option>", { value: "4", text: "Type: Penerimaan (Gudang Tujuan)" }));
+            if (prevVal === "2" || prevVal === "4") {
+                elExport.val(prevVal);
+            } else {
+                elExport.val("2");
+            }
         } else {
             allExportOptions.forEach(function (opt) {
                 elExport.append($("<option>", { value: opt.value, text: opt.text }));
@@ -175,6 +181,9 @@ $(document).ready(function () {
             } else if (export_type == "3") {
                 // Jika Sisa Transfer CMT
                 url = "/trans/item-transfer/print_excel_sisa_cmt/" + from_date + "/" + to_date + queryParams;
+            } else if (export_type == "4") {
+                // Jika Penerimaan (Gudang Tujuan)
+                url = "/trans/item-transfer/print_excel_penerimaan/" + from_date + "/" + to_date + queryParams;
             } else {
                 // Jaga-jaga jika tipe belum dipilih
                 Swal.fire({

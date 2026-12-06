@@ -2581,4 +2581,177 @@ class ItemTransfer extends BaseController
         exit;
     }
 
+    public function print_excel_penerimaan($from_date, $to_date)
+    {
+        $id_perusahaan = $this->request->getGet('id_perusahaan');
+
+        $nama_perusahaan = "Semua Perusahaan";
+        if (!empty($id_perusahaan) && $id_perusahaan !== 'all') {
+            if ($id_perusahaan == 2) {
+                $nama_perusahaan = "Citra Knitt";
+            } elseif ($id_perusahaan == 1) {
+                $nama_perusahaan = "PT Citra Jaya Knitting";
+            } else {
+                $corpRow = $this->mPerusahaan->getData($id_perusahaan);
+                if (!empty($corpRow) && !empty($corpRow->nama_perusahaan)) {
+                    $nama_perusahaan = $corpRow->nama_perusahaan;
+                }
+            }
+        }
+
+        $fileName = "Laporan Penerimaan Transfer (Gudang Tujuan) - " . $nama_perusahaan . ".xlsx";
+        $tanggal_sql_from = date('Y-m-d', strtotime(str_replace('/', '-', $from_date)));
+        $tanggal_sql_to   = date('Y-m-d', strtotime(str_replace('/', '-', $to_date)));
+
+        $results = $this->mRef->get_export_penerimaan($tanggal_sql_from, $tanggal_sql_to, $id_perusahaan);
+
+        $sheets = new Spreadsheet();
+        $sheet  = $sheets->getActiveSheet();
+        $sheet->setTitle('Penerimaan Transfer');
+
+        $title = formatTanggalIndonesia($tanggal_sql_from) . " - " . formatTanggalIndonesia($tanggal_sql_to);
+
+        $sheet->mergeCells('A1:P1');
+        $sheet->setCellValue('A1', 'LAPORAN PENERIMAAN TRANSFER BARANG (GUDANG TUJUAN)');
+        $sheet->getStyle('A1')->getFont()->setName('Arial')->setSize(14)->setBold(true);
+        $sheet->getStyle('A1')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+
+        $sheet->mergeCells('A2:P2');
+        $sheet->setCellValue('A2', 'GUDANG TUJUAN PERUSAHAAN : ' . strtoupper($nama_perusahaan));
+        $sheet->getStyle('A2')->getFont()->setName('Arial')->setSize(11)->setBold(true);
+        $sheet->getStyle('A2')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+
+        $sheet->mergeCells('A3:P3');
+        $sheet->setCellValue('A3', 'Periode Tanggal Transfer: ' . $title);
+        $sheet->getStyle('A3')->getFont()->setName('Arial')->setSize(10)->setItalic(true);
+        $sheet->getStyle('A3')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+
+        $headers = [
+            'A5' => 'NO',
+            'B5' => 'NO. TRANSFER',
+            'C5' => 'TGL TRANSFER',
+            'D5' => 'GUDANG ASAL (FROM)',
+            'E5' => 'GUDANG TUJUAN (TO)',
+            'F5' => 'CMT',
+            'G5' => 'PROSES',
+            'H5' => 'KODE SO / SAMPLE',
+            'I5' => 'STYLE',
+            'J5' => 'WARNA',
+            'K5' => 'UKURAN',
+            'L5' => 'QTY TRANSFER',
+            'M5' => 'QTY REJECT',
+            'N5' => 'QTY TERIMA (BTM)',
+            'O5' => 'QTY BELUM TERIMA',
+            'P5' => 'STATUS (NO. BTM)',
+        ];
+        foreach ($headers as $cell => $text) {
+            $sheet->setCellValue($cell, $text);
+        }
+
+        $styleHeader = [
+            'font' => ['name' => 'Arial', 'size' => 10, 'bold' => true, 'color' => ['argb' => 'FFFFFFFF']],
+            'alignment' => [
+                'horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER,
+                'vertical'   => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER,
+                'wrapText'   => true,
+            ],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF1F497D']],
+            'borders' => ['allBorders' => ['borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, 'color' => ['argb' => 'FF000000']]],
+        ];
+        $sheet->getStyle('A5:P5')->applyFromArray($styleHeader);
+        $sheet->getRowDimension(5)->setRowHeight(28);
+
+        $widths = ['A' => 6, 'B' => 18, 'C' => 18, 'D' => 24, 'E' => 24, 'F' => 24, 'G' => 20, 'H' => 18, 'I' => 18, 'J' => 30, 'K' => 10, 'L' => 15, 'M' => 13, 'N' => 16, 'O' => 16, 'P' => 26];
+        foreach ($widths as $col => $w) {
+            $sheet->getColumnDimension($col)->setWidth($w);
+        }
+
+        $styleBody = [
+            'font' => ['name' => 'Arial', 'size' => 9.5],
+            'alignment' => ['vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER],
+            'borders' => ['allBorders' => ['borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, 'color' => ['argb' => 'FFD9D9D9']]],
+        ];
+        $styleGrandTotal = [
+            'font' => ['name' => 'Arial', 'size' => 10, 'bold' => true, 'color' => ['argb' => 'FFFFFFFF']],
+            'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_RIGHT, 'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER],
+            'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF1F497D']],
+            'borders' => ['allBorders' => ['borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, 'color' => ['argb' => 'FF000000']]],
+        ];
+
+        $rowIdx = 6;
+        $no = 1;
+        if (!empty($results)) {
+            $startRow = $rowIdx;
+            foreach ($results as $item) {
+                $qtyTrf    = round((float) ($item->qty_transfer ?? 0), 2);
+                $qtyRej    = round((float) ($item->qty_reject ?? 0), 2);
+                $qtyTerima = round((float) ($item->qty_terima ?? 0), 2);
+                $qtySisa   = round($qtyTrf - $qtyTerima, 2);
+
+                if ($qtyTrf == 0 && $qtyRej == 0 && $qtyTerima == 0) {
+                    $statusStr = 'TANPA QTY';
+                } elseif ($qtySisa > 0) {
+                    $statusStr = ($qtyTerima == 0) ? 'BELUM DITERIMA' : 'PARSIAL';
+                } elseif ($qtySisa < 0) {
+                    $statusStr = 'LEBIH TERIMA';
+                } else {
+                    $statusStr = 'TUNTAS';
+                }
+                if (!empty($item->no_btm) && $item->no_btm !== '-') {
+                    $statusStr .= " ({$item->no_btm})";
+                }
+
+                $sheet->setCellValue("A{$rowIdx}", $no++);
+                $sheet->setCellValue("B{$rowIdx}", $item->kode_transaksi ?? '-');
+                $sheet->setCellValue("C{$rowIdx}", !empty($item->tanggal) ? formatTanggalIndonesia($item->tanggal) : '-');
+                $sheet->setCellValue("D{$rowIdx}", $item->gudang_asal ?? '-');
+                $sheet->setCellValue("E{$rowIdx}", $item->gudang_tujuan ?? '-');
+                $sheet->setCellValue("F{$rowIdx}", $item->nama_cmt ?? '-');
+                $sheet->setCellValue("G{$rowIdx}", $item->nama_proses ?? '-');
+                $sheet->setCellValue("H{$rowIdx}", $item->kode_sales_order ?? '-');
+                $sheet->setCellValue("I{$rowIdx}", $item->style ?? '-');
+                $sheet->setCellValue("J{$rowIdx}", $item->color ?? '-');
+                $sheet->setCellValue("K{$rowIdx}", $item->kode_ukuran ?? '-');
+                $sheet->setCellValue("L{$rowIdx}", $qtyTrf);
+                $sheet->setCellValue("M{$rowIdx}", $qtyRej);
+                $sheet->setCellValue("N{$rowIdx}", $qtyTerima);
+                $sheet->setCellValue("O{$rowIdx}", "=L{$rowIdx}-N{$rowIdx}");
+                $sheet->setCellValue("P{$rowIdx}", $statusStr);
+
+                $sheet->getStyle("A{$rowIdx}:P{$rowIdx}")->applyFromArray($styleBody);
+                $sheet->getStyle("A{$rowIdx}")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+                $sheet->getStyle("K{$rowIdx}")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+                $sheet->getStyle("L{$rowIdx}:O{$rowIdx}")->getNumberFormat()->setFormatCode('#,##0');
+                $rowIdx++;
+            }
+
+            $endRow = $rowIdx - 1;
+            $sheet->mergeCells("A{$rowIdx}:K{$rowIdx}");
+            $sheet->setCellValue("A{$rowIdx}", "TOTAL");
+            $sheet->setCellValue("L{$rowIdx}", "=SUM(L{$startRow}:L{$endRow})");
+            $sheet->setCellValue("M{$rowIdx}", "=SUM(M{$startRow}:M{$endRow})");
+            $sheet->setCellValue("N{$rowIdx}", "=SUM(N{$startRow}:N{$endRow})");
+            $sheet->setCellValue("O{$rowIdx}", "=SUM(O{$startRow}:O{$endRow})");
+            $sheet->setCellValue("P{$rowIdx}", "");
+            $sheet->getStyle("A{$rowIdx}:P{$rowIdx}")->applyFromArray($styleGrandTotal);
+            $sheet->getStyle("L{$rowIdx}:O{$rowIdx}")->getNumberFormat()->setFormatCode('#,##0');
+            $sheet->getRowDimension($rowIdx)->setRowHeight(24);
+        } else {
+            $sheet->mergeCells("A6:P6");
+            $sheet->setCellValue("A6", "Tidak ada data transfer pada periode tanggal ini.");
+            $sheet->getStyle("A6")->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("A6:P6")->applyFromArray($styleBody);
+        }
+
+        $sheet->freezePane('F6');
+
+        $writer = new Xlsx($sheets);
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment;filename="' . $fileName . '"');
+        header('Cache-Control: max-age=0');
+        ob_end_clean();
+        $writer->save('php://output');
+        exit;
+    }
+
 }

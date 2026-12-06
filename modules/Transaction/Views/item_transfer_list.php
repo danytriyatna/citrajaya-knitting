@@ -90,8 +90,10 @@
                   <option value="1" selected>Type: Monitoring</option>
                   <option value="2">Type: Transaksi</option>
                   <option value="3">Type: Sisa Transfer CMT</option>
+                  <option value="4">Type: Penerimaan (Gudang Tujuan)</option>
                 <?php else : ?>
                   <option value="2" selected>Type: Transaksi</option>
+                  <option value="4">Type: Penerimaan (Gudang Tujuan)</option>
                 <?php endif; ?>
               </select>
             </div>

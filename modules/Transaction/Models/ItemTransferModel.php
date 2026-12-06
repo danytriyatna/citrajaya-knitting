@@ -1874,9 +1874,12 @@ class ItemTransferModel extends \App\Models\PrModel
         $subBuilder->join('ref_operator ro_tujuan', 'ro_tujuan.id = g_tujuan.id_cmt', 'left');
         $subBuilder->join('ref_perusahaan rp', 'rp.id = COALESCE(CASE WHEN (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN g_tujuan.id_perusahaan ELSE g_asal.id_perusahaan END, tbth.id_perusahaan, 1)', 'left');
 
+        // Acuan pemilik SO saat ini adalah P1 (id_perusahaan = 1),
+        // sehingga QTY KIRIM = transfer FROM gudang pabrik P1, QTY RETUR = transfer TO gudang pabrik P1.
+        $ownerCorpId = 1;
         $corpExpr = "COALESCE(CASE WHEN (g_asal.tipe = 2 AND g_tujuan.tipe = 1) THEN g_tujuan.id_perusahaan ELSE g_asal.id_perusahaan END, tbth.id_perusahaan, 1)";
-        $isFromCorpFactory = "(g_asal.tipe = 1 AND COALESCE(g_asal.id_perusahaan, 1) = ({$corpExpr}))";
-        $isToCorpFactory   = "(g_tujuan.tipe = 1 AND COALESCE(g_tujuan.id_perusahaan, 1) = ({$corpExpr}))";
+        $isFromCorpFactory = "(g_asal.tipe = 1 AND COALESCE(g_asal.id_perusahaan, 1) = {$ownerCorpId})";
+        $isToCorpFactory   = "(g_tujuan.tipe = 1 AND COALESCE(g_tujuan.id_perusahaan, 1) = {$ownerCorpId})";
 
         $subBuilder->select([
             "COALESCE(two.ref_kode, tbso_agg.kode_sales_order, '-') AS kode",

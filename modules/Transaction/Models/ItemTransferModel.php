@@ -1966,7 +1966,7 @@ class ItemTransferModel extends \App\Models\PrModel
         $sqlTransferredRaw = $builder->getCompiledSelect(false);
         $sqlPakai = "
             SELECT
-                COALESCE(two.ref_kode, tbh.no_ref_wo) AS kode,
+                COALESCE(two.ref_kode, NULLIF(TRIM(tbh.no_ref_wo), ''), tbso_bk.kode_sales_order) AS kode,
                 COALESCE(tbh.id_cmt, rg.id_cmt, 0) AS id_cmt_key,
                 tbd.id_barang,
                 SUM(tbd.qty) AS qty_pakai
@@ -1974,10 +1974,18 @@ class ItemTransferModel extends \App\Models\PrModel
             INNER JOIN trans_barang_header tbh ON tbh.id = CAST(tbd.id_header AS INTEGER)
             LEFT JOIN ref_gudang rg ON rg.id = tbh.id_gudang
             LEFT JOIN trans_walkorder two ON two.kode_walkorder = tbh.no_ref_wo
+            LEFT JOIN trans_barang_trf_header trf_bk
+                ON NULLIF(TRIM(tbh.no_ref_wo), '') IS NULL
+               AND (trf_bk.id = NULLIF(tbh.id_ref_trf, 0) OR trf_bk.kode_transaksi = tbh.no_ref_trf)
+            LEFT JOIN (
+                SELECT id_header, MIN(kode_sales_order) AS kode_sales_order
+                FROM trans_barang_trf_so_det
+                GROUP BY id_header
+            ) tbso_bk ON tbso_bk.id_header = trf_bk.id
             WHERE tbh.jenis_transaksi = 2
               AND tbh.active = 1
               AND tbh.status = 1
-              AND NULLIF(TRIM(tbh.no_ref_wo), '') IS NOT NULL
+              AND COALESCE(two.ref_kode, NULLIF(TRIM(tbh.no_ref_wo), ''), tbso_bk.kode_sales_order) IS NOT NULL
             GROUP BY 1, 2, 3
         ";
 

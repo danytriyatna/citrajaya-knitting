@@ -884,6 +884,12 @@ class Sample extends BaseController
 
   public function generateQRCode()
   {
+    if (!in_array((int) session()->get('role_id'), [1, 2, 8], true)) {
+      return $this->response->setStatusCode(403)->setJSON([
+        'status' => false,
+        'message' => 'Akses Print QR Sample hanya diizinkan untuk Superadmin, Admin Aplikasi, dan Admin Sampel.',
+      ]);
+    }
 
     $data = $this->request->getPost('data');
     if (empty($data)) {
@@ -924,6 +930,10 @@ class Sample extends BaseController
 
   function getQrcode()
   {
+    if (!in_array((int) session()->get('role_id'), [1, 2, 8], true)) {
+      return $this->response->setStatusCode(403)->setBody("Akses Print QR Sample hanya diizinkan untuk Superadmin, Admin Aplikasi, dan Admin Sampel.");
+    }
+
     $ukuran = $this->request->getGet("ukuran");
     $qty = $this->request->getGet("qty");
     $qtyp = $this->request->getGet("qtyp");

@@ -824,6 +824,9 @@ class WorkOrder extends BaseController
         }
     }
     else {
+      if (!in_array((int) session()->get('role_id'), [1, 2, 8], true)) {
+        return $this->response->setStatusCode(403)->setBody("Akses Print QR Sample hanya diizinkan untuk Superadmin, Admin Aplikasi, dan Admin Sampel.");
+      }
       $pr_warna['id_sample_det'] = $trans;
       $data_warna = $this->mSample->getDataDetailSalesOrderUkuranById($pr_warna);
       if (!empty($data_warna)) {

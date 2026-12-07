@@ -443,7 +443,9 @@ $(document).ready(function () {
 
 
         // declarre untuk variable print qr
+        const canPrintQRSample = (window.CAN_PRINT_QR_SAMPLE === true);
         const print_btn = () => {
+            if (!canPrintQRSample) return '';
             let btn = `<button type="button" class="btn btn-sm btn-info" data-bs-toggle="modalz" title="print-warna"> <i class="fa fa-print" title="print-warna"></i></button>`;
             return btn
         }
@@ -453,8 +455,9 @@ $(document).ready(function () {
             let isColumn = [
                 { headerSort: false, title: "No", field: "no", width: "5%" },
                 {
-                    headerSort: false, title: "QR", width: "10%", hozAlign: "center", formatter: print_btn,
+                    headerSort: false, title: "QR", width: "10%", hozAlign: "center", visible: canPrintQRSample, formatter: print_btn,
                     cellClick: function (e, cell) {
+                        if (!canPrintQRSample) return;
                         let row = cell.getRow();
                         let rowIndex = cell.getRow().getPosition();
                         let data_row = row.getData();
@@ -1001,13 +1004,29 @@ $(document).ready(function () {
 
     // });
     $("#btn-cetak-print").on('click', function (e) {
-        e.preventDefault()
+        e.preventDefault();
+
+        if (window.CAN_PRINT_QR_SAMPLE !== true) {
+            Swal.fire({ text: "Anda tidak memiliki akses untuk Print QR Sample!", icon: 'error' });
+            return;
+        }
 
         //   const inpp_slcWarna = $("#print_slc_warna");
         const inpp_slcUkuran = $("#print_slc_ukuran");
         const inpp_qty = $("#print_qty");
         const inpp_qtyp = $("#print_qtyp");
         const inpp_printType = $("#print_type");
+
+        if (!inpp_slcUkuran.val()) {
+            Swal.fire({ text: "Ukuran harus dipilih terlebih dahulu!", icon: 'warning' });
+            return;
+        }
+        const qtyVal = parseFloat((inpp_qty.val() || '0').toString().replace(',', '.')) || 0;
+        const qtypVal = parseFloat((inpp_qtyp.val() || '0').toString().replace(',', '.')) || 0;
+        if (qtyVal <= 0 || qtypVal <= 0) {
+            Swal.fire({ text: "Qty dan Qty Print harus lebih dari 0!", icon: 'warning' });
+            return;
+        }
 
         // mdlPrint
         const dt_noSample = inpp_noSample.html()

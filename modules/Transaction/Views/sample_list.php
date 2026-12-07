@@ -718,5 +718,8 @@
 
 <?= $this->endSection('content'); ?>
 <?= $this->section('script'); ?>
+<script>
+  window.CAN_PRINT_QR_SAMPLE = <?= in_array((int) session()->get('role_id'), [1, 2, 8], true) ? 'true' : 'false' ?>;
+</script>
 <script src="script/app/transaction/sample/index.js?v=<?= time(); ?>"></script>
 <?= $this->endSection('script'); ?>

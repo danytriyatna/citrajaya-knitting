@@ -881,14 +881,9 @@ class SampleModel extends \App\Models\PrModel
         $builder->join("ref_barang b8", "td.id_barang_8 = b8.id", "left");
 
         // JOIN ref_warna: prioritaskan warna dari ref_barang jika via barang, fallback ke trans_sample_det jika via warna
-        $builder->join("ref_warna w1", "(CASE WHEN td.id_barang_1 IS NOT NULL THEN b1.id_warna ELSE td.id_warna_1 END) = w1.id", "left");
-        $builder->join("ref_warna w2", "(CASE WHEN td.id_barang_1 IS NOT NULL THEN b2.id_warna ELSE td.id_warna_2 END) = w2.id", "left");
-        $builder->join("ref_warna w3", "(CASE WHEN td.id_barang_1 IS NOT NULL THEN b3.id_warna ELSE td.id_warna_3 END) = w3.id", "left");
-        $builder->join("ref_warna w4", "(CASE WHEN td.id_barang_1 IS NOT NULL THEN b4.id_warna ELSE td.id_warna_4 END) = w4.id", "left");
-        $builder->join("ref_warna w5", "(CASE WHEN td.id_barang_1 IS NOT NULL THEN b5.id_warna ELSE td.id_warna_5 END) = w5.id", "left");
-        $builder->join("ref_warna w6", "(CASE WHEN td.id_barang_1 IS NOT NULL THEN b6.id_warna ELSE td.id_warna_6 END) = w6.id", "left");
-        $builder->join("ref_warna w7", "(CASE WHEN td.id_barang_1 IS NOT NULL THEN b7.id_warna ELSE td.id_warna_7 END) = w7.id", "left");
-        $builder->join("ref_warna w8", "(CASE WHEN td.id_barang_1 IS NOT NULL THEN b8.id_warna ELSE td.id_warna_8 END) = w8.id", "left");
+        for ($i = 1; $i <= 8; $i++) {
+            $builder->join("ref_warna w{$i}", "COALESCE(b{$i}.id_warna, td.id_warna_{$i}) = w{$i}.id", "left", false);
+        }
 
         if (!empty($params['id_ukuran_so'])) {
             $builder->where("tu.id", $params['id_ukuran_so']);

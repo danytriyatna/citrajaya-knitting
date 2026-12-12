@@ -14,6 +14,21 @@ class SampleModel extends \App\Models\PrModel
         parent::__construct();
     }
 
+    private function applySearchFilter($builder, $filters)
+    {
+        if (!empty($filters) && is_array($filters) && count($filters) >= 1) {
+            $keyword = strtolower(trim((string) ($filters[0]['value'] ?? '')));
+            if ($keyword !== '') {
+                $builder->groupStart();
+                $builder->where('LOWER(abx.kode_sample) LIKE', "%{$keyword}%");
+                $builder->orWhere('LOWER(bbx.nama) LIKE', "%{$keyword}%");
+                $builder->orWhere('LOWER(COALESCE(abx.style, \'\')) LIKE', "%{$keyword}%");
+                $builder->orWhere('LOWER(COALESCE(abx.deskripsi, \'\')) LIKE', "%{$keyword}%");
+                $builder->groupEnd();
+            }
+        }
+    }
+
     function getData($id = null, $offset = null, $limit = null, $order = null, $filters = null, $params = null)
     {
         $builder = $this->db->table($this->table . " abx");
@@ -26,12 +41,7 @@ class SampleModel extends \App\Models\PrModel
             if(empty($params['activedt'])){
                 $builder->where('abx.active = 1');
             }
-            if (!empty($filters) && is_array($filters) && count($filters) >= 1) {
-                $builder->groupStart();
-                $builder->where('LOWER(abx.kode_sample) LIKE', strtolower("%{$filters[0]['value']}%"));
-                $builder->orWhere('LOWER(bbx.nama) LIKE', strtolower("%{$filters[0]['value']}%"));
-                $builder->groupEnd();
-            }
+            $this->applySearchFilter($builder, $filters);
 
             if (!empty($params['id_konsumen'])) {
                 $builder->where('abx.id_konsumen', $params['id_konsumen']);
@@ -65,12 +75,7 @@ class SampleModel extends \App\Models\PrModel
         $builder->select("count(1) as _cnt");
         $builder->where('abx.active = 1');
 
-        if (!empty($filters) && is_array($filters) && count($filters) >= 1) {
-            $builder->groupStart();
-            $builder->where('LOWER(abx.kode_sample) LIKE', strtolower("%{$filters[0]['value']}%"));
-            $builder->orWhere('LOWER(bbx.nama) LIKE', strtolower("%{$filters[0]['value']}%"));
-            $builder->groupEnd();
-        }
+        $this->applySearchFilter($builder, $filters);
 
         $this->_data = $builder->get()->getRow()->_cnt;
 

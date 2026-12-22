@@ -880,6 +880,49 @@ function recalcAlokasiPemakaian() {
         activeIndices = nextActive;
     }
 
+    // Redistribusi dalam 1 grup (id_barang + lot_no) yang punya >1 pack:
+    // habiskan nomor/nama pack terkecil dulu, baru sisanya ambil pack di atasnya.
+    const parsePackOrder = (packName) => {
+        const str = (packName === undefined || packName === null) ? '' : String(packName).trim();
+        if (str === '' || str === '-') return Number.POSITIVE_INFINITY;
+        const num = Number(str);
+        return Number.isFinite(num) ? num : Number.MAX_SAFE_INTEGER;
+    };
+
+    let lotGroups = {};
+    rows.forEach(function (r, idx) {
+        let cleanLot = (r.lot_no || '').toString().trim() || '-';
+        let gKey = (r.id_barang || '') + '|' + cleanLot;
+        if (!lotGroups[gKey]) lotGroups[gKey] = [];
+        lotGroups[gKey].push(idx);
+    });
+
+    Object.keys(lotGroups).forEach(function (gKey) {
+        let idxs = lotGroups[gKey];
+        if (idxs.length <= 1) return;
+
+        let groupTarget = idxs.reduce(function (sum, idx) {
+            return sum + (alloc[idx] || 0);
+        }, 0);
+        groupTarget = Math.round(groupTarget * 100) / 100;
+
+        idxs.sort(function (a, b) {
+            let pa = parsePackOrder(rows[a].pack_name);
+            let pb = parsePackOrder(rows[b].pack_name);
+            if (pa !== pb) return pa - pb;
+            return String(rows[a].pack_name || '').localeCompare(String(rows[b].pack_name || ''));
+        });
+
+        let remGroup = groupTarget;
+        idxs.forEach(function (idx) {
+            let cap = maxArr[idx] || 0;
+            let take = Math.min(remGroup, cap);
+            take = Math.round(take * 100) / 100;
+            alloc[idx] = take;
+            remGroup = Math.max(0, Math.round((remGroup - take) * 100) / 100);
+        });
+    });
+
     rows.forEach(function (r, idx) {
         // Jangan menimpa r.qty_sisa agar sisa kebutuhan WO tetap utuh dan akurat di tabel
         r.qty = alloc[idx];

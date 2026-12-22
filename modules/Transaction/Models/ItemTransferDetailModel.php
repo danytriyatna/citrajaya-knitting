@@ -463,12 +463,12 @@ class ItemTransferDetailModel extends \App\Models\PrModel
             abx.id_barang,
             (ARRAY_AGG(abx.lot_id ORDER BY CASE WHEN trfhead.id_gudang_tujuan = {$idGudang} THEN 0 ELSE 1 END, abx.id DESC))[1] as lot_id,
             COALESCE(NULLIF(TRIM(abx.lot_no), ''), '-') as lot_no,
-            (ARRAY_AGG(abx.pack_id ORDER BY CASE WHEN trfhead.id_gudang_tujuan = {$idGudang} THEN 0 ELSE 1 END, abx.id DESC) FILTER (WHERE abx.pack_id IS NOT NULL))[1] as pack_id,
+            abx.pack_id,
             abx.kode_walkorder,
             cbx.kode_barang,
             cbx.nama_barang,
             sbx.nama_satuan as nama_unit,
-            (ARRAY_AGG(hbx.pack_name ORDER BY CASE WHEN trfhead.id_gudang_tujuan = {$idGudang} THEN 0 ELSE 1 END, abx.id DESC) FILTER (WHERE hbx.pack_name IS NOT NULL))[1] as pack_name,
+            hbx.pack_name,
             (ARRAY_AGG(abx.price ORDER BY abx.id DESC) FILTER (WHERE abx.price > 0))[1] as trf_price,
             cbx.harga_satuan,
             SUM(CASE WHEN trfhead.id_gudang_tujuan = {$idGudang} THEN abx.qty ELSE 0 END) as qty_terima,
@@ -486,7 +486,7 @@ class ItemTransferDetailModel extends \App\Models\PrModel
         $builder->where("abx.active", 1);
         $builder->where("trfhead.status", 1);
         $builder->where("trfhead.deleted_at IS NULL");
-        $builder->groupBy("abx.id_barang, COALESCE(NULLIF(TRIM(abx.lot_no), ''), '-'), abx.kode_walkorder, cbx.kode_barang, cbx.nama_barang, sbx.nama_satuan, cbx.harga_satuan");
+        $builder->groupBy("abx.id_barang, COALESCE(NULLIF(TRIM(abx.lot_no), ''), '-'), abx.pack_id, hbx.pack_name, abx.kode_walkorder, cbx.kode_barang, cbx.nama_barang, sbx.nama_satuan, cbx.harga_satuan");
 
         $subSql = $builder->getCompiledSelect();
 
@@ -642,17 +642,18 @@ class ItemTransferDetailModel extends \App\Models\PrModel
             if ($hasLot) {
                 $keyLot = $row->id_barang . '|' . $cleanRowLot . '|' . $row->pack_id;
                 $keyId = $row->id_barang . '|' . $row->lot_id . '|' . $row->pack_id;
-                $keyLotOnly = $row->id_barang . '|' . $cleanRowLot;
-                $row->qty_pemakaian_sebelumnya = $usedMapLotOnly[$keyLotOnly] ?? ($usedMapLotNo[$keyLot] ?? ($usedMapLotId[$keyId] ?? 0));
+                $row->qty_pemakaian_sebelumnya = $usedMapLotNo[$keyLot] ?? ($usedMapLotId[$keyId] ?? 0);
 
                 $lKey = $row->id_barang . '|' . $cleanRowLot;
                 $lpKey = $row->id_barang . '|' . $cleanRowLot . '|' . ($row->pack_id ?? '');
 
-                // Saldo fisik riil Laporan Persediaan
+                // Saldo fisik riil Laporan Persediaan per Lot + Pack
                 $stokHistLot = $histMapByLot[$lKey] ?? 0.0;
                 $stokHistPack = $histMapByLotPack[$lpKey] ?? null;
 
-                if ($stokHistPack !== null) {
+                if (!empty($row->pack_id)) {
+                    $stokGudang = round((float)($stokHistPack ?? 0.0), 2);
+                } elseif ($stokHistPack !== null) {
                     $stokGudang = round($stokHistPack, 2);
                 } else {
                     $stokGudang = round($stokHistLot, 2);

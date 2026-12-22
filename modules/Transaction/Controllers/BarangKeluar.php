@@ -331,12 +331,12 @@ class BarangKeluar extends BaseController
 
                 $isDraft = ((int)($resData->status ?? 0) === 0);
                 if ($isDraft && !empty($resData->no_ref_wo)) {
-                    // Gabungkan baris duplikat (misal sisa pemisahan Terima vs Retur lama) berdasarkan (id_barang, lot_no) saat Draft
+                    // Gabungkan baris duplikat (misal sisa pemisahan Terima vs Retur lama) berdasarkan (id_barang, lot_no, pack_id) saat Draft
                     $mergedDetail = [];
                     foreach ($resDataDetail as $rowData) {
                         $cleanLot = trim((string)($rowData->lot_no ?? ''));
                         if ($cleanLot === '') $cleanLot = '-';
-                        $mergeKey = $rowData->id_barang . '|' . $cleanLot;
+                        $mergeKey = $rowData->id_barang . '|' . $cleanLot . '|' . ($rowData->pack_id ?? '');
 
                         if (!isset($mergedDetail[$mergeKey])) {
                             $mergedDetail[$mergeKey] = $rowData;
@@ -348,14 +348,16 @@ class BarangKeluar extends BaseController
                     $resDataDetail = array_values($mergedDetail);
                 }
 
+                $existingWoKeys = [];
                 foreach ($resDataDetail as &$rowData) {
                     $keyExact = $rowData->id_barang . '|' . $rowData->lot_id . '|' . $rowData->pack_id;
                     $cleanLot = trim((string)($rowData->lot_no ?? ''));
                     if ($cleanLot === '') $cleanLot = '-';
                     $keyLot = $rowData->id_barang . '|' . $cleanLot . '|' . $rowData->pack_id;
                     $keyLotOnly = $rowData->id_barang . '|' . $cleanLot;
+                    $existingWoKeys[$keyLot] = true;
 
-                    $matchedWo = $woMapExact[$keyExact] ?? ($woMapByLotNo[$keyLot] ?? ($woMapByLotOnly[$keyLotOnly] ?? null));
+                    $matchedWo = $woMapExact[$keyExact] ?? ($woMapByLotNo[$keyLot] ?? (empty($rowData->pack_id) ? ($woMapByLotOnly[$keyLotOnly] ?? null) : null));
 
                     if ($matchedWo !== null) {
                         $rowData->stok_gudang = $matchedWo->stok_gudang ?? null;
@@ -383,6 +385,20 @@ class BarangKeluar extends BaseController
                     }
                 }
                 unset($rowData);
+
+                if ($isDraft && !empty($resData->no_ref_wo) && !empty($woDataRows)) {
+                    foreach ($woDataRows as $wRow) {
+                        $wLot = trim((string)($wRow->lot_no ?? ''));
+                        if ($wLot === '') $wLot = '-';
+                        $wKey = $wRow->id_barang . '|' . $wLot . '|' . $wRow->pack_id;
+                        if (!isset($existingWoKeys[$wKey]) && (float)($wRow->qty_sisa ?? 0) > 0.0001) {
+                            $newRow = clone $wRow;
+                            $newRow->qty = 0;
+                            $resDataDetail[] = $newRow;
+                            $existingWoKeys[$wKey] = true;
+                        }
+                    }
+                }
             }
             // foreach ($resDataDetail as &$rowData) {
             //     $rowData->id_barang = encrypt($rowData->id_barang);

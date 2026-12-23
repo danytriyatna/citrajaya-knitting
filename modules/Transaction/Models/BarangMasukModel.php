@@ -236,6 +236,61 @@ class BarangMasukModel extends \App\Models\PrModel
     {
         $this->db->transStart();
         try {
+            // Validasi Pack penerimaan BTM dengan referensi Transfer/Retur (no_ref_trf):
+            // Pack yang diterima wajib sesuai dengan Pack pada dokumen Transfer/Retur referensinya.
+            if (!empty($data['no_ref_trf']) && !empty($detail) && is_array($detail)) {
+                $trfHeader = $this->db->table('trans_barang_trf_header')
+                    ->select('id, kode_transaksi')
+                    ->where('kode_transaksi', trim((string)$data['no_ref_trf']))
+                    ->where('deleted_at IS NULL')
+                    ->get()->getRow();
+
+                if (!empty($trfHeader)) {
+                    $trfRows = $this->db->table('trans_barang_trf_detail d')
+                        ->select('d.id_barang, COALESCE(NULLIF(TRIM(d.lot_no), \'\'), \'-\') as lot_no, d.pack_id, rp.pack_name')
+                        ->join('ref_pack rp', 'rp.id = d.pack_id', 'left')
+                        ->where('CAST(d.id_header AS INTEGER)', (int)$trfHeader->id)
+                        ->where('d.active', 1)
+                        ->get()->getResult();
+
+                    if (!empty($trfRows)) {
+                        $validByLot = [];
+                        $validByBarang = [];
+                        foreach ($trfRows as $tr) {
+                            $bId = (int)$tr->id_barang;
+                            $lNo = trim((string)$tr->lot_no) ?: '-';
+                            $pId = (int)($tr->pack_id ?? 0);
+                            $pName = !empty($tr->pack_name) ? $tr->pack_name : ($pId ?: '-');
+                            $validByLot[$bId . '|' . $lNo][$pId] = $pName;
+                            $validByBarang[$bId][$pId] = $pName;
+                        }
+
+                        $invalidBtmPacks = [];
+                        foreach ($detail as $rowCheck) {
+                            $chkQty = (float)($rowCheck['qty'] ?? 0);
+                            $chkIdBarang = !empty($rowCheck['id_barang']) ? (is_numeric($rowCheck['id_barang']) ? (int)$rowCheck['id_barang'] : decrypt($rowCheck['id_barang'])) : 0;
+                            if ($chkQty <= 0 || empty($chkIdBarang)) continue;
+
+                            $chkLotNo = trim((string)($rowCheck['lot_no'] ?? ''));
+                            if ($chkLotNo === '') $chkLotNo = '-';
+                            $chkPackId = !empty($rowCheck['pack_id']) ? (int)$rowCheck['pack_id'] : 0;
+
+                            $allowedMap = $validByLot[$chkIdBarang . '|' . $chkLotNo] ?? ($validByBarang[$chkIdBarang] ?? null);
+                            if ($allowedMap !== null && !isset($allowedMap[$chkPackId])) {
+                                $itemInfo = $this->db->table('ref_barang')->select('nama_barang, kode_barang')->where('id', $chkIdBarang)->get()->getRow();
+                                $namaBrg = !empty($itemInfo) ? "{$itemInfo->kode_barang} - {$itemInfo->nama_barang}" : "Barang ID {$chkIdBarang}";
+                                $chosenPackName = !empty($rowCheck['pack_name']) ? $rowCheck['pack_name'] : ($chkPackId ?: '-');
+                                $invalidBtmPacks[] = "• {$namaBrg} (Lot: {$chkLotNo}, Pack dipilih: {$chosenPackName}, Pack pada {$trfHeader->kode_transaksi}: " . implode(', ', array_unique(array_values($allowedMap))) . ")";
+                            }
+                        }
+
+                        if (!empty($invalidBtmPacks)) {
+                            throw new \Exception("BTM ditolak karena Pack tidak sesuai dengan referensi {$trfHeader->kode_transaksi}:\n" . implode("\n", $invalidBtmPacks));
+                        }
+                    }
+                }
+            }
+
             $nama = $data['nama'];
             $tgl_trans = $data['tanggal'];
             unset($data['nama']);

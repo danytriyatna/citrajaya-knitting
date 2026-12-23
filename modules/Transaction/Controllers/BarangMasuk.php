@@ -756,13 +756,39 @@ class BarangMasuk extends BaseController
         //start phpspreadsheet
         $sheets    = new Spreadsheet;
 
+        $nama_perusahaan = "Semua Perusahaan";
+        if (!empty($id_perusahaan) && $id_perusahaan !== 'all') {
+            if ($id_perusahaan == 2) {
+                $nama_perusahaan = "Citra Knitt";
+            } elseif ($id_perusahaan == 1) {
+                $nama_perusahaan = "PT Citra Jaya Knitting";
+            } else {
+                $corpRow = $this->db->table('ref_perusahaan')->where('id', (int)$id_perusahaan)->get()->getRow();
+                if (!empty($corpRow) && !empty($corpRow->nama_perusahaan)) {
+                    $nama_perusahaan = $corpRow->nama_perusahaan;
+                }
+            }
+        }
+
         $gets = $sheets->getActiveSheet();
         $title = formatTanggalIndonesia(date('Y-m-d', strtotime(str_replace('/', '-', $tanggal_sql_from))))." - ".formatTanggalIndonesia(date('Y-m-d', strtotime(str_replace('/', '-', $tanggal_sql_to))));
-        $gets->getStyle('A2')->getFont()->setName('Arial Narrow')->setSize('12')->setBold(true);
-          
+
+        $gets->mergeCells('A1:X1');
+        $gets->setCellValue('A1', 'REKAPITULASI BARANG MASUK (BTM)');
+        $gets->getStyle('A1')->getFont()->setName('Arial Narrow')->setSize(13)->setBold(true);
+        $gets->getStyle('A1')->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+
+        $gets->mergeCells('A2:X2');
+        $gets->setCellValue('A2', 'PERUSAHAAN : ' . strtoupper($nama_perusahaan));
+        $gets->getStyle('A2')->getFont()->setName('Arial Narrow')->setSize(11)->setBold(true);
+        $gets->getStyle('A2')->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+
+        $gets->mergeCells('A3:X3');
+        $gets->setCellValue('A3', 'PERIODE : ' . $title);
+        $gets->getStyle('A3')->getFont()->setName('Arial Narrow')->setSize(10)->setBold(true);
+        $gets->getStyle('A3')->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
         $sheets->setActiveSheetIndex(0)
-               ->setCellValue('A2', 'Barang Masuk (BTM) '. $title)
 
                ->setCellValue('A4', 'TANGGAL TRANSAKSI')
                ->setCellValue('B4', 'TIPE TRANSAKSI')
@@ -909,14 +935,7 @@ class BarangMasuk extends BaseController
             
         $sheets->getActiveSheet()->freezePane('D5');
         $gets->getStyle('A4:X4')->applyFromArray($styleArray_header);
-        
-        // set mergecell
-        $sheets->getActiveSheet()->mergeCells('A2:W2');
-
-        // set Center title
-        $sheets->getActiveSheet()->getStyle('A2')
-                ->getAlignment()->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER)
-                ->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER)->setWrapText(true);
+        $gets->setAutoFilter('A4:X4');
         
         // set width
           $gets->getColumnDimension('A')->setWidth(20);

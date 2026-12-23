@@ -883,7 +883,51 @@ class ItemTransferModel extends \App\Models\PrModel
                         }
                         $this->deleteRecordCondition('trans_barang_trf_so_det', 'id', $IncludedIDSO, 'id_header', $id);
                     }
-            }            // Validasi ketersediaan stok di Gudang Asal sebelum approve (HARUS MENCUKUPI, TIDAK BISA LANJUT JIKA KURANG)
+            }            // Validasi Retur WO (dari Gudang Produksi != 1 ke Gudang Utama == 1):
+            // Pack yang diretur wajib sesuai dengan Pack yang pernah ditransfer masuk ke WO tsb di gudang asal.
+            if (!empty($detail) && is_array($detail) && !empty($data['id_gudang_asal']) && (int)$data['id_gudang_asal'] !== 1 && (int)($data['id_gudang_tujuan'] ?? 0) === 1) {
+                $invalidReturPacks = [];
+                $gudangAsalInt = (int)$data['id_gudang_asal'];
+                foreach ($detail as $rowCheck) {
+                    $woKode = trim((string)($rowCheck['kode_walkorder'] ?? ''));
+                    $chkQty = (float)($rowCheck['qty'] ?? 0);
+                    $chkIdBarang = !empty($rowCheck['id_barang']) ? (is_numeric($rowCheck['id_barang']) ? (int)$rowCheck['id_barang'] : decrypt($rowCheck['id_barang'])) : 0;
+                    if ($woKode === '' || $chkQty <= 0 || empty($chkIdBarang)) continue;
+
+                    $receivedPacks = $this->db->table('trans_barang_trf_detail d')
+                        ->select('d.pack_id, rp.pack_name')
+                        ->join('trans_barang_trf_header h', 'CAST(d.id_header AS INTEGER) = h.id', 'inner')
+                        ->join('ref_pack rp', 'rp.id = d.pack_id', 'left')
+                        ->where('d.kode_walkorder', $woKode)
+                        ->where('d.id_barang', $chkIdBarang)
+                        ->where('d.active', 1)
+                        ->where('h.status', 1)
+                        ->where('h.deleted_at IS NULL')
+                        ->where('h.id_gudang_tujuan', $gudangAsalInt)
+                        ->groupBy('d.pack_id, rp.pack_name')
+                        ->get()->getResult();
+
+                    // Jika WO punya riwayat transfer masuk barang tsb di gudang asal, cek kesesuaian pack_id
+                    if (!empty($receivedPacks)) {
+                        $chkPackId = !empty($rowCheck['pack_id']) ? (int)$rowCheck['pack_id'] : 0;
+                        $validPackIds = array_map(function($rpRow) { return (int)($rpRow->pack_id ?? 0); }, $receivedPacks);
+                        if (!in_array($chkPackId, $validPackIds, true)) {
+                            $itemInfo = $this->db->table('ref_barang')->select('nama_barang, kode_barang')->where('id', $chkIdBarang)->get()->getRow();
+                            $namaBrg = !empty($itemInfo) ? "{$itemInfo->kode_barang} - {$itemInfo->nama_barang}" : "Barang ID {$chkIdBarang}";
+                            $validNames = array_values(array_filter(array_map(function($rpRow) {
+                                return !empty($rpRow->pack_name) ? $rpRow->pack_name : (!empty($rpRow->pack_id) ? (string)$rpRow->pack_id : '-');
+                            }, $receivedPacks)));
+                            $chosenPackName = !empty($rowCheck['pack_name']) ? $rowCheck['pack_name'] : ($chkPackId ?: '-');
+                            $invalidReturPacks[] = "• {$namaBrg} (WO: {$woKode}, Pack dipilih: {$chosenPackName}, Pack yang pernah masuk: " . implode(', ', $validNames) . ")";
+                        }
+                    }
+                }
+                if (!empty($invalidReturPacks)) {
+                    throw new \Exception("Retur WO ditolak karena Pack tidak sesuai dengan transfer masuk WO:\n" . implode("\n", $invalidReturPacks));
+                }
+            }
+
+            // Validasi ketersediaan stok di Gudang Asal sebelum approve (HARUS MENCUKUPI, TIDAK BISA LANJUT JIKA KURANG)
             if ($data['status'] == 1 && !empty($detail) && is_array($detail)) {
                 $insufficientLots = [];
                 foreach ($detail as $rowCheck) {

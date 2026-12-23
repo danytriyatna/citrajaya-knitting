@@ -202,6 +202,7 @@ let dtListBarang = new Tabulator("#dt-list-barang", {
         params.start = params.size * (params.page - 1);
         params.length = params.size;
         params.idGudang = selectGudangAsal.val()
+        params.idGudangTujuan = selectGudangTujuan.val()
         params.kode_walkorder = inpKodeWO.val()
         params.tipe = 'transfer'
     },

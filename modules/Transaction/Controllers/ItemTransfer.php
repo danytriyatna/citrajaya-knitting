@@ -1096,6 +1096,7 @@ class ItemTransfer extends BaseController
       $order      = $this->request->getPost('sort');
 
       $idGudang   = $this->request->getPost('idGudang');
+      $idGudangTujuan = $this->request->getPost('idGudangTujuan');
       $idWo       = $this->request->getPost('kode_walkorder');
       if (empty($idGudang)) {
           return $this->response->setJSON([
@@ -1121,11 +1122,41 @@ class ItemTransfer extends BaseController
       $rawGudang = $this->mRefPersediaan->getDataGudang(null, (int)$idGudang, $currentYear, $currentMonth, $params);
       $groupedData = $this->mRefPersediaan->groupByLotPack($rawGudang);
 
+      // Jika Retur dari gudang produksi (idGudang != 1) ke Gudang Utama (idGudangTujuan == 1) dengan No. WO:
+      // kunci hanya tampilkan (id_barang, pack_id) yang memang pernah ditransfer masuk ke WO tersebut di gudang asal.
+      $allowedWoPacks = null;
+      if ((int)$idGudang !== 1 && (int)$idGudangTujuan === 1 && !empty($idWo)) {
+          $dbTmp = \Config\Database::connect();
+          $woInRows = $dbTmp->table('trans_barang_trf_detail d')
+              ->select('d.id_barang, d.pack_id')
+              ->join('trans_barang_trf_header h', 'CAST(d.id_header AS INTEGER) = h.id', 'inner')
+              ->where('d.kode_walkorder', $idWo)
+              ->where('d.active', 1)
+              ->where('h.status', 1)
+              ->where('h.deleted_at IS NULL')
+              ->where('h.id_gudang_tujuan', (int)$idGudang)
+              ->groupBy('d.id_barang, d.pack_id')
+              ->get()->getResult();
+
+          if (!empty($woInRows)) {
+              $allowedWoPacks = [];
+              foreach ($woInRows as $wr) {
+                  $allowedWoPacks[(int)$wr->id_barang . '|' . (int)($wr->pack_id ?? 0)] = true;
+              }
+          }
+      }
+
       // Hanya ambil barang yang memiliki stok fisik/akhir positif (saldo_akhir > 0)
       $availableData = [];
       foreach ($groupedData as $row) {
           $saldoAkhir = round((float)($row->saldo_akhir ?? 0), 2);
           if ($saldoAkhir > 0.0001) {
+              if ($allowedWoPacks !== null) {
+                  $wpKey = (int)($row->id_barang ?? 0) . '|' . (int)($row->pack_id ?? 0);
+                  if (!isset($allowedWoPacks[$wpKey])) {
+                      continue;
+                  }
+              }
               $availableData[] = $row;
           }
       }

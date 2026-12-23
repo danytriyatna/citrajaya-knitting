@@ -783,10 +783,11 @@ class BarangMasuk extends BaseController
                ->setCellValue('Q4', 'JAM MESIN')
                ->setCellValue('R4', 'NILAI MESIN')
                ->setCellValue('S4', 'QTY')
-               ->setCellValue('T4', 'HARGA')
-               ->setCellValue('U4', 'AMOUNT')
-               ->setCellValue('V4', 'STATUS')
-               ->setCellValue('W4', 'TGL SCAN');
+               ->setCellValue('T4', 'BERAT (KG)')
+               ->setCellValue('U4', 'HARGA')
+               ->setCellValue('V4', 'AMOUNT')
+               ->setCellValue('W4', 'STATUS')
+               ->setCellValue('X4', 'TGL SCAN');
 
             $styleArray = [
                 'borders' => [
@@ -907,7 +908,7 @@ class BarangMasuk extends BaseController
             ];
             
         $sheets->getActiveSheet()->freezePane('D5');
-        $gets->getStyle('A4:W4')->applyFromArray($styleArray_header);
+        $gets->getStyle('A4:X4')->applyFromArray($styleArray_header);
         
         // set mergecell
         $sheets->getActiveSheet()->mergeCells('A2:W2');
@@ -938,21 +939,22 @@ class BarangMasuk extends BaseController
           $gets->getColumnDimension('R')->setWidth(10);
           $gets->getColumnDimension('S')->setWidth(15);
           $gets->getColumnDimension('T')->setWidth(15);
-          $gets->getColumnDimension('U')->setWidth(30);
-          $gets->getColumnDimension('V')->setWidth(10);
-          $gets->getColumnDimension('W')->setWidth(25);
+          $gets->getColumnDimension('U')->setWidth(15);
+          $gets->getColumnDimension('V')->setWidth(30);
+          $gets->getColumnDimension('W')->setWidth(10);
+          $gets->getColumnDimension('X')->setWidth(25);
 
         // end set width
-          $gets->getStyle('A4:W4')->getFont()->setName('Arial Narrow')->setSize('12')->setBold(true);
-          $gets->getStyle('A4:W4')->getProtection()->setLocked(\PhpOffice\PhpSpreadsheet\Style\Protection::PROTECTION_UNPROTECTED);
+          $gets->getStyle('A4:X4')->getFont()->setName('Arial Narrow')->setSize('12')->setBold(true);
+          $gets->getStyle('A4:X4')->getProtection()->setLocked(\PhpOffice\PhpSpreadsheet\Style\Protection::PROTECTION_UNPROTECTED);
 
         
         $gets->setTitle('Detail');
         $indexs = array(
-            'A','B','C','D', 'E','F','G', 'H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W'
+            'A','B','C','D', 'E','F','G', 'H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X'
         );
 
-        for ($i=0; $i < 23 ; $i++) { 
+        for ($i=0; $i < 24 ; $i++) { 
 
                 $sheets->getActiveSheet()->getStyle($indexs[$i] .'4')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
                         ->getStartColor()->setARGB('C5D9F1');
@@ -977,6 +979,7 @@ class BarangMasuk extends BaseController
         }
 
         $qty = 0;
+        $berat = 0;
         $amount = 0;
         
         for ($xx = 0; $xx < count($results) ; $xx++) { 
@@ -984,6 +987,7 @@ class BarangMasuk extends BaseController
             $r = $results[$xx];
 
             $qty += $r->qty;
+            $berat += (float)($r->berat ?? 0);
             $amount += $r->amount;
 
             $status_data = "Draft";
@@ -1022,15 +1026,16 @@ class BarangMasuk extends BaseController
                     ->setCellValue('Q'.$ix, !empty($r->jam_mesin) ? $r->jam_mesin : '-')
                     ->setCellValue('R'.$ix, !empty($r->nilai_mesin) ? $r->nilai_mesin : '-')
                     ->setCellValue('S'.$ix, !empty($r->qty) ? $r->qty : 0)
-                    ->setCellValue('T'.$ix, !empty($r->harga) ? $r->harga : 0)
-                    ->setCellValue('U'.$ix, !empty($r->amount) ? $r->amount : 0)
-                    ->setCellValue('V'.$ix, $status_data)
-                    ->setCellValue('W'.$ix, !empty($r->tgl_scan) ? $r->tgl_scan : '-');
+                    ->setCellValue('T'.$ix, !empty($r->berat) ? (float)$r->berat : 0)
+                    ->setCellValue('U'.$ix, !empty($r->harga) ? $r->harga : 0)
+                    ->setCellValue('V'.$ix, !empty($r->amount) ? $r->amount : 0)
+                    ->setCellValue('W'.$ix, $status_data)
+                    ->setCellValue('X'.$ix, !empty($r->tgl_scan) ? $r->tgl_scan : '-');
 
-            $gets->getStyle('A'.$ix.':W'.$ix)->applyFromArray($stylexArray);
+            $gets->getStyle('A'.$ix.':X'.$ix)->applyFromArray($stylexArray);
             $gets->getStyle('B'.$ix)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
-            $sheets->getActiveSheet()->getStyle("T" . $ix .":U" . $ix )->getNumberFormat()
+            $sheets->getActiveSheet()->getStyle("T" . $ix .":V" . $ix )->getNumberFormat()
                     ->setFormatCode('#,##0.00');
 
             $ix++;
@@ -1040,15 +1045,17 @@ class BarangMasuk extends BaseController
 
         $sheets->getActiveSheet()->mergeCells('A'. $length .':R'. $length);
         
-        $gets->getStyle('A'.$length.':W'.$length)->applyFromArray($stylexArrayFooter);
+        $gets->getStyle('A'.$length.':X'.$length)->applyFromArray($stylexArrayFooter);
         
         $sheets->setActiveSheetIndex(0)
                     ->setCellValue('S'.$length, $qty);
 
         $sheets->setActiveSheetIndex(0)
-                    ->setCellValue('U'.$length, $amount);
+                    ->setCellValue('T'.$length, $berat);
+        $gets->getStyle("T" . $length)->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheets->setActiveSheetIndex(0)->setCellValue('V'.$length, $amount);
 
-        $gets->getStyle("U" . $length)->getNumberFormat()
+        $gets->getStyle("V" . $length)->getNumberFormat()
                 ->setFormatCode('#,##0.00');
        
         

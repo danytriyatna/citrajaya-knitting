@@ -136,7 +136,7 @@ class BarangMasukModel extends \App\Models\PrModel
 
         $builder->select("uk.tanggal, tbmp.tgl_transaksi, uk.kode_transaksi, dbx.kategori as jenis_transaksi, uk.no_ref_trf, tbmp.kode_sales_order, ebx.nama as nama_buyer, tbmp.style, tbmp.deskripsi, abx.nama_gudang as gudang_pengirim, 
                         jp.nama as nama_proses, rp.nama_operator as nama_cmt, tbmp.color, tbmp.kode_ukuran, tbmp.keterangan, 
-                        tbmp.nomor_mesin, tbmp.jam_mesin, tbmp.nilai_mesin, tbmp.qty_kirim, tbmp.qty, tbmp.harga, tbmp.amount, tbmp.tgl_scan, tbmp.print_type, uk.status");
+                        tbmp.nomor_mesin, tbmp.jam_mesin, tbmp.nilai_mesin, tbmp.qty_kirim, tbmp.qty, tbmp.berat, tbmp.harga, tbmp.amount, tbmp.tgl_scan, tbmp.print_type, uk.status");
         $builder->where('uk.active = 1');
         $builder->where("tbmp.tgl_transaksi BETWEEN '$from_date' AND '$to_date'");
         $builder->orderBy("tbmp.tgl_transaksi", "desc");

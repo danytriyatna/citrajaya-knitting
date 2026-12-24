@@ -349,7 +349,7 @@ class BarangKeluar extends BaseController
                 }
 
                 $existingWoKeys = [];
-                foreach ($resDataDetail as &$rowData) {
+                foreach ($resDataDetail as $idxRow => &$rowData) {
                     $keyExact = $rowData->id_barang . '|' . $rowData->lot_id . '|' . $rowData->pack_id;
                     $cleanLot = trim((string)($rowData->lot_no ?? ''));
                     if ($cleanLot === '') $cleanLot = '-';
@@ -380,11 +380,22 @@ class BarangKeluar extends BaseController
                         } elseif ($rowData->qty_sisa === null || $rowData->qty_sisa === '') {
                             $rowData->qty_sisa = $matchedWo->qty_sisa;
                         }
-                    } elseif ($rowData->qty_sisa === null || $rowData->qty_sisa === '') {
-                        $rowData->qty_sisa = $rowData->qty;
+                    } else {
+                        if ($isDraft && !empty($woDataRows) && (float)($rowData->qty ?? 0) <= 0.0001) {
+                            // Baris sisa Draft lama yang sudah tidak ada di WO (misal Pack retur berubah) dan qty=0
+                            $rowData->_remove_stale = true;
+                        } elseif ($rowData->qty_sisa === null || $rowData->qty_sisa === '') {
+                            $rowData->qty_sisa = $rowData->qty;
+                        }
                     }
                 }
                 unset($rowData);
+
+                if ($isDraft && !empty($woDataRows)) {
+                    $resDataDetail = array_values(array_filter($resDataDetail, function ($r) {
+                        return empty($r->_remove_stale);
+                    }));
+                }
 
                 if ($isDraft && !empty($resData->no_ref_wo) && !empty($woDataRows)) {
                     foreach ($woDataRows as $wRow) {

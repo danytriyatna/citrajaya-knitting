@@ -116,7 +116,8 @@
                     </select>
                   </td>
                   <td>
-                    <input type="number" step="0.01" class="form-control form-control-sm text-end inp-ppn-tarif" value="<?= number_format((float)($c->ppn_tarif ?? 11), 2, '.', ''); ?>">
+                    <?php $isRowPkp = ((int)($c->is_pkp ?? 0) === 1); ?>
+                    <input type="number" step="0.01" class="form-control form-control-sm text-end inp-ppn-tarif" value="<?= $isRowPkp ? number_format((float)($c->ppn_tarif ?? 11), 2, '.', '') : '0.00'; ?>" <?= $isRowPkp ? '' : 'disabled'; ?>>
                   </td>
                   <td class="text-center">
                     <button type="button" class="btn btn-sm btn-primary btn-save-setting">Simpan</button>
@@ -297,6 +298,18 @@ $(function () {
     if (val === 'PPH_FINAL_05') inpTarif.val('0.50');
     else if (val === 'PPH_BADAN') inpTarif.val('22.00');
     else inpTarif.val('0.00');
+  });
+
+  $(document).on('change', '.inp-is-pkp', function () {
+    const tr = $(this).closest('tr');
+    const isPkp = $(this).val() == '1';
+    const inpPpn = tr.find('.inp-ppn-tarif');
+    if (isPkp) {
+      inpPpn.prop('disabled', false);
+      if ((parseFloat(inpPpn.val()) || 0) <= 0) inpPpn.val('11.00');
+    } else {
+      inpPpn.val('0.00').prop('disabled', true);
+    }
   });
 
   $(document).on('click', '.btn-save-setting', function () {

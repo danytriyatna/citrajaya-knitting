@@ -329,6 +329,7 @@ class SalesInvoice extends BaseController
         $data['pph'] = 11;
         $data['pph_total'] = $stdData->pajak_inp;
         $data['grand_total'] = $stdData->ttl_harga_inp;
+        $data['id_perusahaan'] = 1;
 
         if (!empty($id)) {
           $data['updated_at'] = date('Y-m-d H:i:s');

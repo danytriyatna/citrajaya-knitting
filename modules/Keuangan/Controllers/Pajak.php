@@ -1,0 +1,203 @@
+<?php
+
+namespace Modules\Keuangan\Controllers;
+
+use App\Controllers\BaseController;
+use Modules\Keuangan\Models\Mpajak;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+
+class Pajak extends BaseController
+{
+    private $url_v = "Modules\Keuangan\Views";
+    protected $mpajak;
+
+    public function __construct()
+    {
+        $this->MOD_ALIAS = "MOD_KEUANGAN_PAJAK";
+        $this->mpajak = new Mpajak();
+    }
+
+    public function index()
+    {
+        if (!$this->auth->loggedIn()) {
+            return redirect()->to('/auth/login');
+        }
+
+        $this->data['titlehead'] = "Pajak Perusahaan";
+        $this->data['companies'] = $this->mpajak->getPerusahaanList();
+        $this->data['tahun_list'] = range((int)date('Y') + 1, 2025);
+        $this->data['bulan_list'] = [
+            'all' => 'Semua Bulan (1 Tahun)',
+            '1' => 'Januari',
+            '2' => 'Februari',
+            '3' => 'Maret',
+            '4' => 'April',
+            '5' => 'Mei',
+            '6' => 'Juni',
+            '7' => 'Juli',
+            '8' => 'Agustus',
+            '9' => 'September',
+            '10' => 'Oktober',
+            '11' => 'November',
+            '12' => 'Desember',
+        ];
+
+        return view($this->url_v . '\vpajak', $this->data);
+    }
+
+    public function saveSetting()
+    {
+        if (!$this->auth->loggedIn()) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Sesi berakhir, silakan login ulang.']);
+        }
+
+        $id = (int)$this->request->getPost('id');
+        if (empty($id)) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Perusahaan tidak valid.']);
+        }
+
+        $isPkp = ((int)$this->request->getPost('is_pkp') === 1) ? 1 : 0;
+        $ppnTarif = (float)($this->request->getPost('ppn_tarif') ?: 11);
+        $skemaPph = trim((string)($this->request->getPost('skema_pph') ?: 'NON_PAJAK'));
+        if (!in_array($skemaPph, ['NON_PAJAK', 'PPH_FINAL_05', 'PPH_BADAN'], true)) {
+            $skemaPph = 'NON_PAJAK';
+        }
+
+        $pphTarif = (float)($this->request->getPost('pph_tarif') ?? 0.5);
+        $npwp = trim((string)($this->request->getPost('npwp') ?? ''));
+        $catatan = trim((string)($this->request->getPost('catatan_pajak') ?? ''));
+
+        $ok = $this->mpajak->saveSettingPerusahaan($id, [
+            'npwp' => $npwp,
+            'is_pkp' => $isPkp,
+            'ppn_tarif' => $ppnTarif,
+            'skema_pph' => $skemaPph,
+            'pph_tarif' => $pphTarif,
+            'catatan_pajak' => $catatan,
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        return $this->response->setJSON([
+            'status' => (bool)$ok,
+            'message' => $ok ? 'Pengaturan pajak perusahaan berhasil disimpan.' : 'Gagal menyimpan pengaturan pajak.',
+        ]);
+    }
+
+    public function preview()
+    {
+        if (!$this->auth->loggedIn()) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Sesi berakhir.']);
+        }
+
+        $idPerusahaan = (int)$this->request->getPost('id_perusahaan');
+        $tahun = (int)($this->request->getPost('tahun') ?: date('Y'));
+        $bulan = $this->request->getPost('bulan') ?: 'all';
+
+        $res = $this->mpajak->getLaporanPajakData($idPerusahaan, $tahun, $bulan);
+        if (!$res) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Data perusahaan tidak ditemukan.']);
+        }
+
+        return $this->response->setJSON([
+            'status' => true,
+            'data' => $res,
+        ]);
+    }
+
+    public function exportExcel($idPerusahaan, $tahun, $bulan = 'all')
+    {
+        if (!$this->auth->loggedIn()) {
+            return redirect()->to('/auth/login');
+        }
+
+        $res = $this->mpajak->getLaporanPajakData((int)$idPerusahaan, (int)$tahun, $bulan);
+        if (!$res) {
+            return redirect()->back();
+        }
+
+        $company = $res['company'];
+        $setting = $res['setting'];
+        $summary = $res['summary'];
+        $rows = $res['rows'];
+
+        $namaPerusahaan = strtoupper($company->nama_resmi ?: $company->nama_perusahaan);
+        $periodeLabel = ($bulan === 'all' || empty($bulan)) ? "TAHUN {$tahun}" : ("BULAN {$bulan} / {$tahun}");
+        $fileName = "Laporan-Pajak-{$namaPerusahaan}-{$tahun}-{$bulan}.xlsx";
+
+        $sheets = new Spreadsheet();
+        $gets = $sheets->getActiveSheet();
+        $gets->setTitle('Rekap Pajak');
+
+        // Header 3 baris standar enterprise
+        $gets->mergeCells('A1:H1');
+        $gets->setCellValue('A1', 'REKAPITULASI PAJAK PERUSAHAAN (' . $setting['status_pkp_label'] . ' - ' . $setting['skema_pph'] . ')');
+        $gets->getStyle('A1')->getFont()->setName('Arial Narrow')->setSize(13)->setBold(true);
+        $gets->getStyle('A1')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+
+        $gets->mergeCells('A2:H2');
+        $gets->setCellValue('A2', 'PERUSAHAAN : ' . $namaPerusahaan . ' (NPWP: ' . ($company->npwp ?: '-') . ')');
+        $gets->getStyle('A2')->getFont()->setName('Arial Narrow')->setSize(11)->setBold(true);
+        $gets->getStyle('A2')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+
+        $gets->mergeCells('A3:H3');
+        $gets->setCellValue('A3', 'PERIODE : ' . $periodeLabel);
+        $gets->getStyle('A3')->getFont()->setName('Arial Narrow')->setSize(10)->setBold(true);
+        $gets->getStyle('A3')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+
+        $headers = ['NO', 'TANGGAL', 'NO INVOICE', 'BUYER', 'NPWP BUYER', 'OMZET / DPP', 'PPN KELUARAN', 'ESTIMASI PPH'];
+        $cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+        foreach ($cols as $idx => $col) {
+            $gets->setCellValue($col . '4', $headers[$idx]);
+            $gets->getStyle($col . '4')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('C5D9F1');
+            $gets->getStyle($col . '4')->getFont()->setName('Arial Narrow')->setSize(11)->setBold(true);
+            $gets->getStyle($col . '4')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+            $gets->getStyle($col . '4')->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
+        }
+        $gets->setAutoFilter('A4:H4');
+
+        $ix = 5;
+        $no = 1;
+        foreach ($rows as $r) {
+            $gets->setCellValue('A' . $ix, $no++)
+                ->setCellValue('B' . $ix, $r->tgl_transaksi)
+                ->setCellValue('C' . $ix, $r->kode_invoice)
+                ->setCellValue('D' . $ix, $r->nama_buyer)
+                ->setCellValue('E' . $ix, $r->npwp_buyer)
+                ->setCellValue('F' . $ix, (float)$r->dpp)
+                ->setCellValue('G' . $ix, (float)$r->ppn_estimasi)
+                ->setCellValue('H' . $ix, (float)$r->pph_estimasi);
+
+            $gets->getStyle("F{$ix}:H{$ix}")->getNumberFormat()->setFormatCode('#,##0.00');
+            $gets->getStyle("A{$ix}:H{$ix}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
+            $ix++;
+        }
+
+        $gets->mergeCells("A{$ix}:E{$ix}");
+        $gets->setCellValue("A{$ix}", 'TOTAL');
+        $gets->setCellValue("F{$ix}", $summary['total_omzet']);
+        $gets->setCellValue("G{$ix}", $summary['total_ppn_keluaran']);
+        $gets->setCellValue("H{$ix}", $summary['total_pph_estimasi']);
+        $gets->getStyle("A{$ix}:H{$ix}")->getFont()->setBold(true);
+        $gets->getStyle("A{$ix}:H{$ix}")->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('C5D9F1');
+        $gets->getStyle("F{$ix}:H{$ix}")->getNumberFormat()->setFormatCode('#,##0.00');
+        $gets->getStyle("A{$ix}:H{$ix}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
+
+        $gets->getColumnDimension('A')->setWidth(6);
+        $gets->getColumnDimension('B')->setWidth(14);
+        $gets->getColumnDimension('C')->setWidth(18);
+        $gets->getColumnDimension('D')->setWidth(30);
+        $gets->getColumnDimension('E')->setWidth(22);
+        $gets->getColumnDimension('F')->setWidth(18);
+        $gets->getColumnDimension('G')->setWidth(18);
+        $gets->getColumnDimension('H')->setWidth(18);
+
+        $writer = new Xlsx($sheets);
+        header('Content-Type: application/vnd.ms-excel');
+        header('Content-Disposition: attachment;filename="' . $fileName . '"');
+        header('Cache-Control: max-age=0');
+        ob_end_clean();
+        $writer->save('php://output');
+        exit;
+    }
+}

@@ -59,3 +59,11 @@ $routes->group('keuangan/laporan_laba', ['namespace' => '\Modules\Keuangan\Contr
     $routes->get('getExcel/(:any)/(:any)/(:any)/(:any)', '\Modules\Keuangan\Controllers\Rpt_laba_rugi::exp_laba/$1/$2/$3/$4');
 });
 
+// -- module pajak perusahaan
+$routes->group('keuangan/pajak', ['namespace' => '\Modules\Keuangan\Controllers\Pajak'], function ($routes){
+    $routes->get('/', '\Modules\Keuangan\Controllers\Pajak');
+    $routes->post('save-setting', '\Modules\Keuangan\Controllers\Pajak::saveSetting');
+    $routes->post('preview', '\Modules\Keuangan\Controllers\Pajak::preview');
+    $routes->get('export-excel/(:any)/(:any)/(:any)', '\Modules\Keuangan\Controllers\Pajak::exportExcel/$1/$2/$3');
+});
+

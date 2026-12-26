@@ -47,7 +47,7 @@
         <span class="text-muted small">Default awal: Non-PKP (dapat diubah kapan saja)</span>
       </div>
       <div class="card-body">
-        <div class="row g-2 mb-3 d-none" id="pph-badan-box">
+        <div class="row g-2 mb-3" id="pph-badan-box">
           <div class="col-12">
             <div class="border rounded p-3 bg-light">
               <div class="fw-bold small mb-2 text-uppercase text-secondary">Simulasi Hitung Otomatis PPh Badan (Pasal 31E)</div>
@@ -188,7 +188,7 @@
           </div>
         </div>
 
-        <div class="row g-2 mb-3 d-none" id="pph-badan-box">
+        <div class="row g-2 mb-3" id="pph-badan-box">
           <div class="col-12">
             <div class="border rounded p-3 bg-light">
               <div class="fw-bold small mb-2 text-uppercase text-secondary">Simulasi Hitung Otomatis PPh Badan (Pasal 31E)</div>
@@ -307,7 +307,7 @@ $(function () {
       $('#sum-ppn').text(fmtRp(sm.total_ppn_keluaran));
       $('#sum-pph').text(fmtRp(sm.total_pph_estimasi));
 
-      if (st.skema_pph === 'PPH_BADAN' && d.pph_badan_detail) {
+      if (d.pph_badan_detail) {
         const pb = d.pph_badan_detail;
         $('#pb-pembelian').text(fmtRp(pb.total_pembelian));
         $('#pb-beban').text(fmtRp(pb.total_beban));
@@ -317,9 +317,6 @@ $(function () {
         $('#pb-pajak11').text(fmtRp(pb.pajak_fasilitas_11));
         $('#pb-laba22').text(fmtRp(pb.laba_non_fasilitas_22));
         $('#pb-pajak22').text(fmtRp(pb.pajak_non_fasilitas_22));
-        $('#pph-badan-box').removeClass('d-none');
-      } else {
-        $('#pph-badan-box').addClass('d-none');
       }
 
       const tbody = $('#tbl-pajak-preview tbody');

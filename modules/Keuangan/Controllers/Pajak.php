@@ -183,6 +183,39 @@ class Pajak extends BaseController
         $gets->getStyle("F{$ix}:H{$ix}")->getNumberFormat()->setFormatCode('#,##0.00');
         $gets->getStyle("A{$ix}:H{$ix}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
 
+        // Blok Ringkasan Laba Rugi & Simulasi PPh Badan (Pasal 31E)
+        if (!empty($res['pph_badan_detail'])) {
+            $pb = $res['pph_badan_detail'];
+            $rx = $ix + 2;
+            $gets->mergeCells("A{$rx}:H{$rx}");
+            $gets->setCellValue("A{$rx}", 'RINGKASAN LABA RUGI & SIMULASI PPH BADAN (PASAL 31E)');
+            $gets->getStyle("A{$rx}")->getFont()->setName('Arial Narrow')->setSize(11)->setBold(true);
+            $gets->getStyle("A{$rx}:H{$rx}")->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('C5D9F1');
+            $gets->getStyle("A{$rx}:H{$rx}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
+
+            $ringkasanRows = [
+                ['Total Omzet / Penjualan (DPP)', $summary['total_omzet']],
+                ['Total Pembelian (PO)', $pb['total_pembelian']],
+                ['Total Beban Operasional', $pb['total_beban']],
+                ['Laba Bersih Estimasi', $pb['laba_bersih']],
+                ['Porsi Laba Kena Tarif 11% (Fasilitas 4,8M)', $pb['laba_fasilitas_11']],
+                ['Pajak Porsi 11%', $pb['pajak_fasilitas_11']],
+                ['Porsi Laba Kena Tarif 22% (Non-Fasilitas)', $pb['laba_non_fasilitas_22']],
+                ['Pajak Porsi 22%', $pb['pajak_non_fasilitas_22']],
+                ['Total Estimasi PPh Badan (Pasal 31E)', $pb['total_pajak_badan']],
+                ['Estimasi Angsuran PPh 25 / Bulan', $pb['angsuran_pph25_bulanan']],
+            ];
+            foreach ($ringkasanRows as $rInfo) {
+                $rx++;
+                $gets->mergeCells("A{$rx}:E{$rx}");
+                $gets->mergeCells("F{$rx}:H{$rx}");
+                $gets->setCellValue("A{$rx}", $rInfo[0]);
+                $gets->setCellValue("F{$rx}", $rInfo[1]);
+                $gets->getStyle("F{$rx}")->getNumberFormat()->setFormatCode('#,##0.00');
+                $gets->getStyle("A{$rx}:H{$rx}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
+            }
+        }
+
         $gets->getColumnDimension('A')->setWidth(6);
         $gets->getColumnDimension('B')->setWidth(14);
         $gets->getColumnDimension('C')->setWidth(18);

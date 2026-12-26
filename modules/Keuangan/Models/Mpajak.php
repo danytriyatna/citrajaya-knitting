@@ -116,71 +116,70 @@ class Mpajak extends Model
         }
         unset($inv);
 
-        // Jika skema PPh Badan, hitung Pembelian (PO) + Beban Operasional (trans_akun_det) + Tarif Pasal 31E
-        $totalPembelian = 0.0;
-        $totalBebanKeuangan = 0.0;
-        $labaBersih = 0.0;
-        $pphBadanDetail = null;
+        // Selalu hitung komponen Pembelian (PO), Beban Operasional (trans_akun_det), Laba Bersih,
+        // serta simulasi Tarif Pasal 31E agar selalu tampil di ringkasan laporan pajak perusahaan.
+        $builderPo = $this->db->table('trans_po_header ad');
+        $builderPo->select('COALESCE(SUM(ad.total), 0) AS total_po', false);
+        $builderPo->where('ad.active', 1);
+        $builderPo->where('EXTRACT(YEAR FROM ad.po_date) =', $tahunInt);
+        if ($bulanInt !== null) {
+            $builderPo->where('EXTRACT(MONTH FROM ad.po_date) =', $bulanInt);
+        }
+        $rowPo = $builderPo->get()->getRow();
+        $totalPembelian = (float)($rowPo->total_po ?? 0);
+
+        $builderBeban = $this->db->table('trans_akun_det ai');
+        $builderBeban->select('COALESCE(SUM(ai.jumlah), 0) AS total_beban', false);
+        $builderBeban->join('trans_akun ay', 'ai.trans_akun_id = ay.id', 'inner');
+        $builderBeban->where('ai.active', 1);
+        $builderBeban->where('ay.active', 1);
+        $builderBeban->where('EXTRACT(YEAR FROM ay.trans_akun_date) =', $tahunInt);
+        if ($bulanInt !== null) {
+            $builderBeban->where('EXTRACT(MONTH FROM ay.trans_akun_date) =', $bulanInt);
+        }
+        $rowBeban = $builderBeban->get()->getRow();
+        $totalBebanKeuangan = (float)($rowBeban->total_beban ?? 0);
+
+        $labaBersih = max(0.0, $totalOmzet - $totalPembelian - $totalBebanKeuangan);
+
+        $batasFasilitas = 4800000000.0;
+        $batasMax31E = 50000000000.0;
+        $tarifNormal = ($skemaPph === 'PPH_BADAN' && $pphTarif > 0) ? ($pphTarif / 100.0) : 0.22;
+        $tarifDiskon = $tarifNormal * 0.5;
+
+        if ($labaBersih <= 0 || $totalOmzet <= 0) {
+            $labaFasilitas = 0.0;
+            $labaNonFasilitas = 0.0;
+        } elseif ($totalOmzet <= $batasFasilitas) {
+            $labaFasilitas = $labaBersih;
+            $labaNonFasilitas = 0.0;
+        } elseif ($totalOmzet <= $batasMax31E) {
+            $labaFasilitas = round($labaBersih * ($batasFasilitas / $totalOmzet), 2);
+            $labaNonFasilitas = max(0.0, round($labaBersih - $labaFasilitas, 2));
+        } else {
+            $labaFasilitas = 0.0;
+            $labaNonFasilitas = $labaBersih;
+        }
+
+        $pajakFasilitas = round($labaFasilitas * $tarifDiskon, 2);
+        $pajakNonFasilitas = round($labaNonFasilitas * $tarifNormal, 2);
+        $pajakBadanTotal = round($pajakFasilitas + $pajakNonFasilitas, 2);
 
         if ($skemaPph === 'PPH_BADAN') {
-            $builderPo = $this->db->table('trans_po_header ad');
-            $builderPo->select('COALESCE(SUM(ad.total), 0) AS total_po', false);
-            $builderPo->where('ad.active', 1);
-            $builderPo->where('EXTRACT(YEAR FROM ad.po_date) =', $tahunInt);
-            if ($bulanInt !== null) {
-                $builderPo->where('EXTRACT(MONTH FROM ad.po_date) =', $bulanInt);
-            }
-            $rowPo = $builderPo->get()->getRow();
-            $totalPembelian = (float)($rowPo->total_po ?? 0);
-
-            $builderBeban = $this->db->table('trans_akun_det ai');
-            $builderBeban->select('COALESCE(SUM(ai.jumlah), 0) AS total_beban', false);
-            $builderBeban->join('trans_akun ay', 'ai.trans_akun_id = ay.id', 'inner');
-            $builderBeban->where('ai.active', 1);
-            $builderBeban->where('ay.active', 1);
-            $builderBeban->where('EXTRACT(YEAR FROM ay.trans_akun_date) =', $tahunInt);
-            if ($bulanInt !== null) {
-                $builderBeban->where('EXTRACT(MONTH FROM ay.trans_akun_date) =', $bulanInt);
-            }
-            $rowBeban = $builderBeban->get()->getRow();
-            $totalBebanKeuangan = (float)($rowBeban->total_beban ?? 0);
-
-            $labaBersih = max(0.0, $totalOmzet - $totalPembelian - $totalBebanKeuangan);
-
-            $batasFasilitas = 4800000000.0;
-            $batasMax31E = 50000000000.0;
-            $tarifNormal = $pphTarif > 0 ? ($pphTarif / 100.0) : 0.22;
-            $tarifDiskon = $tarifNormal * 0.5;
-
-            if ($labaBersih <= 0 || $totalOmzet <= 0) {
-                $labaFasilitas = 0.0;
-                $labaNonFasilitas = 0.0;
-            } elseif ($totalOmzet <= $batasFasilitas) {
-                $labaFasilitas = $labaBersih;
-                $labaNonFasilitas = 0.0;
-            } elseif ($totalOmzet <= $batasMax31E) {
-                $labaFasilitas = round($labaBersih * ($batasFasilitas / $totalOmzet), 2);
-                $labaNonFasilitas = max(0.0, round($labaBersih - $labaFasilitas, 2));
-            } else {
-                $labaFasilitas = 0.0;
-                $labaNonFasilitas = $labaBersih;
-            }
-
-            $pajakFasilitas = round($labaFasilitas * $tarifDiskon, 2);
-            $pajakNonFasilitas = round($labaNonFasilitas * $tarifNormal, 2);
-            $totalPphEstimasi = round($pajakFasilitas + $pajakNonFasilitas, 2);
-
-            $pphBadanDetail = [
-                'total_pembelian' => round($totalPembelian, 2),
-                'total_beban' => round($totalBebanKeuangan, 2),
-                'laba_bersih' => round($labaBersih, 2),
-                'laba_fasilitas_11' => $labaFasilitas,
-                'pajak_fasilitas_11' => $pajakFasilitas,
-                'laba_non_fasilitas_22' => $labaNonFasilitas,
-                'pajak_non_fasilitas_22' => $pajakNonFasilitas,
-                'angsuran_pph25_bulanan' => round($totalPphEstimasi / 12, 2),
-            ];
+            $totalPphEstimasi = $pajakBadanTotal;
         }
+
+        $pphBadanDetail = [
+            'total_pembelian' => round($totalPembelian, 2),
+            'total_beban' => round($totalBebanKeuangan, 2),
+            'laba_bersih' => round($labaBersih, 2),
+            'laba_fasilitas_11' => $labaFasilitas,
+            'pajak_fasilitas_11' => $pajakFasilitas,
+            'laba_non_fasilitas_22' => $labaNonFasilitas,
+            'pajak_non_fasilitas_22' => $pajakNonFasilitas,
+            'total_pajak_badan' => $pajakBadanTotal,
+            'angsuran_pph25_bulanan' => round($pajakBadanTotal / 12, 2),
+        ];
 
         return [
             'company' => $company,

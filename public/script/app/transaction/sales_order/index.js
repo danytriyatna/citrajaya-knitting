@@ -31,6 +31,24 @@ $(document).ready(function () {
     const inpTglDeadlineDua = $('#tgl_deadline_dua');
     const inpKetSalesOrder = $('#ket_sales_order');
     const dpRekeningOptionsHtml = $('#dp-rekening-template').html() || '<option value=""></option>';
+    const defaultKasBesarId = (() => {
+        let foundId = '';
+        $('#dp-rekening-template option').each(function () {
+            if ($(this).text().toUpperCase().includes('KAS BESAR')) {
+                foundId = $(this).val();
+                return false;
+            }
+        });
+        return foundId;
+    })();
+
+    function getTodayIso() {
+        const d = new Date();
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        return `${yyyy}-${mm}-${dd}`;
+    }
 
     function updateTotalDp() {
         let total = 0;
@@ -79,7 +97,7 @@ $(document).ready(function () {
         if (Array.isArray(list) && list.length > 0) {
             list.forEach(item => addDpRow(item));
         } else {
-            addDpRow({ nominal: 0, tgl_dp: '', type_dp: '' });
+            addDpRow({ nominal: 0, tgl_dp: getTodayIso(), type_dp: defaultKasBesarId });
         }
     }
 
@@ -90,9 +108,9 @@ $(document).ready(function () {
             const rawTgl = $(this).find('.dp-tgl').val() || '';
             const tglSql = rawTgl !== '' ? formatLocaleDate(rawTgl) : '';
             const typeDp = $(this).find('.dp-type').val() || '';
-            if (nominal > 0 || tglSql !== '' || typeDp !== '') {
+            if (nominal > 0) {
                 rows.push({
-                    urutan: idx + 1,
+                    urutan: rows.length + 1,
                     nominal: nominal,
                     tgl_dp: tglSql,
                     type_dp: typeDp
@@ -104,12 +122,12 @@ $(document).ready(function () {
 
     $(document).on('input change', '#tbl-so-dp .dp-nominal', updateTotalDp);
     $(document).on('click', '#btn-add-dp', function () {
-        addDpRow({ nominal: 0, tgl_dp: '', type_dp: '' });
+        addDpRow({ nominal: 0, tgl_dp: getTodayIso(), type_dp: defaultKasBesarId });
     });
     $(document).on('click', '.btn-remove-dp', function () {
         $(this).closest('tr').remove();
         if ($('#tbl-so-dp tbody tr').length === 0) {
-            addDpRow({ nominal: 0, tgl_dp: '', type_dp: '' });
+            addDpRow({ nominal: 0, tgl_dp: getTodayIso(), type_dp: defaultKasBesarId });
         } else {
             updateTotalDp();
         }

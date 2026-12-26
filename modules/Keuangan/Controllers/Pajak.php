@@ -23,6 +23,9 @@ class Pajak extends BaseController
         if (!$this->auth->loggedIn()) {
             return redirect()->to('/auth/login');
         }
+        if (!in_array((int)session()->get('role_id'), [1, 2], true)) {
+            return redirect()->to('/')->with('err', 'Menu Pajak Perusahaan hanya untuk Superadmin dan Admin Aplikasi.');
+        }
 
         $this->data['titlehead'] = "Pajak Perusahaan";
         $this->data['companies'] = $this->mpajak->getPerusahaanList();
@@ -50,6 +53,9 @@ class Pajak extends BaseController
     {
         if (!$this->auth->loggedIn()) {
             return $this->response->setJSON(['status' => false, 'message' => 'Sesi berakhir, silakan login ulang.']);
+        }
+        if (!in_array((int)session()->get('role_id'), [1, 2], true)) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Akses ditolak: hanya Superadmin dan Admin Aplikasi.']);
         }
 
         $id = (int)$this->request->getPost('id');
@@ -89,6 +95,9 @@ class Pajak extends BaseController
         if (!$this->auth->loggedIn()) {
             return $this->response->setJSON(['status' => false, 'message' => 'Sesi berakhir.']);
         }
+        if (!in_array((int)session()->get('role_id'), [1, 2], true)) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Akses ditolak.']);
+        }
 
         $idPerusahaan = (int)$this->request->getPost('id_perusahaan');
         $tahun = (int)($this->request->getPost('tahun') ?: date('Y'));
@@ -109,6 +118,9 @@ class Pajak extends BaseController
     {
         if (!$this->auth->loggedIn()) {
             return redirect()->to('/auth/login');
+        }
+        if (!in_array((int)session()->get('role_id'), [1, 2], true)) {
+            return redirect()->to('/');
         }
 
         $res = $this->mpajak->getLaporanPajakData((int)$idPerusahaan, (int)$tahun, $bulan);

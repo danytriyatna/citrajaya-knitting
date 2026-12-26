@@ -291,11 +291,13 @@ class Mpajak extends Model
                     'kode_so' => $kodeSo,
                     'buyer' => $buyer,
                     'nilai_so' => $nilaiSo,
+                    'dp_sebelumnya' => 0.0,
                     'dp_periode' => 0.0,
                     'cr_periode' => 0.0,
                     'cash_in' => 0.0,
                     'omzet_invoice' => 0.0,
                     'selisih' => 0.0,
+                    'selisih_akumulasi' => 0.0,
                     'invoices' => [],
                     'notes' => [],
                 ];
@@ -500,13 +502,42 @@ class Mpajak extends Model
             }
         }
 
+        // 4. Ambil DP tahun/periode sebelumnya (< startDate) untuk SO yang ada di $soMap
+        if ($idPerusahaan === 1 && !empty($soMap)) {
+            $soIdsAll = [];
+            foreach (array_keys($soMap) as $k) {
+                if (strpos($k, 'SO_') === 0) {
+                    $soIdsAll[] = (int)substr($k, 3);
+                }
+            }
+            if (!empty($soIdsAll)) {
+                $soIdList = implode(',', array_unique($soIdsAll));
+                $prevDpRows = $this->db->query("
+                    SELECT dp.id_sales_order AS id_so, SUM(dp.nominal) AS total_dp_prev
+                    FROM trans_sales_order_dp dp
+                    WHERE dp.active = 1 AND dp.nominal > 0
+                      AND dp.tgl_dp < ?
+                      AND dp.id_sales_order IN ({$soIdList})
+                    GROUP BY dp.id_sales_order
+                ", [$startDate])->getResult();
+                foreach ($prevDpRows as $pdr) {
+                    $key = 'SO_' . (int)$pdr->id_so;
+                    if (isset($soMap[$key])) {
+                        $soMap[$key]['dp_sebelumnya'] = (float)$pdr->total_dp_prev;
+                    }
+                }
+            }
+        }
+
         $rows = [];
         foreach ($soMap as $item) {
+            $item['dp_sebelumnya'] = round($item['dp_sebelumnya'], 2);
             $item['dp_periode'] = round($item['dp_periode'], 2);
             $item['cr_periode'] = round($item['cr_periode'], 2);
             $item['cash_in'] = round($item['dp_periode'] + $item['cr_periode'], 2);
             $item['omzet_invoice'] = round($item['omzet_invoice'], 2);
             $item['selisih'] = round($item['cash_in'] - $item['omzet_invoice'], 2);
+            $item['selisih_akumulasi'] = round(($item['dp_sebelumnya'] + $item['cash_in']) - $item['omzet_invoice'], 2);
 
             if (abs($item['selisih']) <= 0.01) {
                 continue;

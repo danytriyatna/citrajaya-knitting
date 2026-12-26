@@ -3,7 +3,7 @@
 <style>
   .tax-card {
     border: 1px solid #e2e8f0;
-    border-radius: 6px;
+    border-radius: 8px;
     background: #ffffff;
     box-shadow: none;
   }
@@ -12,6 +12,7 @@
     border-radius: 6px;
     padding: 14px 16px;
     background: #f8fafc;
+    height: 100%;
   }
   .tax-kpi-label {
     font-size: 11px;
@@ -25,7 +26,47 @@
     font-size: 18px;
     font-weight: 700;
     color: #0f172a;
+    font-variant-numeric: tabular-nums;
     margin: 0;
+  }
+  .tax-panel {
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    background: #ffffff;
+    overflow: hidden;
+  }
+  .tax-panel-head {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 10px 14px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #334155;
+  }
+  .tax-metric-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 14px;
+    border-bottom: 1px solid #f1f5f9;
+    font-size: 13px;
+  }
+  .tax-metric-row:last-child {
+    border-bottom: none;
+  }
+  .tax-metric-label {
+    color: #475569;
+  }
+  .tax-metric-val {
+    font-weight: 600;
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+  }
+  .tax-metric-total {
+    background: #f8fafc;
+    font-weight: 700;
   }
   .badge-nonpkp {
     background-color: #e2e8f0;
@@ -47,22 +88,6 @@
         <span class="text-muted small">Default awal: Non-PKP (dapat diubah kapan saja)</span>
       </div>
       <div class="card-body">
-        <div class="row g-2 mb-3" id="pph-badan-box">
-          <div class="col-12">
-            <div class="border rounded p-3 bg-light">
-              <div class="fw-bold small mb-2 text-uppercase text-secondary">Simulasi Hitung Otomatis PPh Badan (Pasal 31E)</div>
-              <div class="row g-2 small">
-                <div class="col-md-3">Pembelian (PO): <strong id="pb-pembelian">Rp 0</strong></div>
-                <div class="col-md-3">Beban Operasional: <strong id="pb-beban">Rp 0</strong></div>
-                <div class="col-md-3">Laba Bersih Estimasi: <strong id="pb-laba">Rp 0</strong></div>
-                <div class="col-md-3">Cicilan PPh 25 / Bln: <strong id="pb-pph25">Rp 0</strong></div>
-                <div class="col-md-6">Porsi Laba Kena 11% (Fasilitas 4,8M): <strong id="pb-laba11">Rp 0</strong> → Pajak: <strong id="pb-pajak11">Rp 0</strong></div>
-                <div class="col-md-6">Porsi Laba Kena 22% (Non-Fasilitas): <strong id="pb-laba22">Rp 0</strong> → Pajak: <strong id="pb-pajak22">Rp 0</strong></div>
-              </div>
-            </div>
-          </div>
-        </div>
-
         <div class="table-responsive">
           <table class="table table-bordered table-sm align-middle mb-0">
             <thead class="table-light">
@@ -171,34 +196,64 @@
           <div class="col-md-3">
             <div class="tax-kpi">
               <div class="tax-kpi-label">Total Omzet / DPP</div>
-              <p class="tax-kpi-value" id="sum-omzet">Rp 0</p>
+              <p class="tax-kpi-value" id="sum-omzet">Rp 0,00</p>
             </div>
           </div>
           <div class="col-md-3">
             <div class="tax-kpi">
               <div class="tax-kpi-label">PPN Keluaran</div>
-              <p class="tax-kpi-value" id="sum-ppn">Rp 0</p>
+              <p class="tax-kpi-value" id="sum-ppn">Rp 0,00</p>
             </div>
           </div>
           <div class="col-md-3">
             <div class="tax-kpi">
-              <div class="tax-kpi-label">Estimasi PPh</div>
-              <p class="tax-kpi-value" id="sum-pph">Rp 0</p>
+              <div class="tax-kpi-label">Estimasi PPh (Sesuai Skema)</div>
+              <p class="tax-kpi-value" id="sum-pph">Rp 0,00</p>
             </div>
           </div>
         </div>
 
-        <div class="row g-2 mb-3" id="pph-badan-box">
-          <div class="col-12">
-            <div class="border rounded p-3 bg-light">
-              <div class="fw-bold small mb-2 text-uppercase text-secondary">Simulasi Hitung Otomatis PPh Badan (Pasal 31E)</div>
-              <div class="row g-2 small">
-                <div class="col-md-3">Pembelian (PO): <strong id="pb-pembelian">Rp 0</strong></div>
-                <div class="col-md-3">Beban Operasional: <strong id="pb-beban">Rp 0</strong></div>
-                <div class="col-md-3">Laba Bersih Estimasi: <strong id="pb-laba">Rp 0</strong></div>
-                <div class="col-md-3">Cicilan PPh 25 / Bln: <strong id="pb-pph25">Rp 0</strong></div>
-                <div class="col-md-6">Porsi Laba Kena 11% (Fasilitas 4,8M): <strong id="pb-laba11">Rp 0</strong> → Pajak: <strong id="pb-pajak11">Rp 0</strong></div>
-                <div class="col-md-6">Porsi Laba Kena 22% (Non-Fasilitas): <strong id="pb-laba22">Rp 0</strong> → Pajak: <strong id="pb-pajak22">Rp 0</strong></div>
+        <div class="row g-3 mb-3" id="pph-badan-box">
+          <div class="col-md-6">
+            <div class="tax-panel h-100">
+              <div class="tax-panel-head">Ringkasan Laba Rugi (Dasar PPh Badan)</div>
+              <div class="tax-metric-row">
+                <span class="tax-metric-label">Total Omzet / Penjualan (DPP)</span>
+                <span class="tax-metric-val" id="pb-omzet">Rp 0,00</span>
+              </div>
+              <div class="tax-metric-row">
+                <span class="tax-metric-label">Total Pembelian (PO)</span>
+                <span class="tax-metric-val text-danger" id="pb-pembelian">Rp 0,00</span>
+              </div>
+              <div class="tax-metric-row">
+                <span class="tax-metric-label">Total Beban Operasional</span>
+                <span class="tax-metric-val text-danger" id="pb-beban">Rp 0,00</span>
+              </div>
+              <div class="tax-metric-row tax-metric-total">
+                <span class="tax-metric-label">Laba Bersih Estimasi</span>
+                <span class="tax-metric-val" id="pb-laba">Rp 0,00</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="tax-panel h-100">
+              <div class="tax-panel-head">Simulasi Hitung PPh Badan (Pasal 31E)</div>
+              <div class="tax-metric-row">
+                <span class="tax-metric-label">Porsi Laba Kena 11% (Fasilitas s/d 4,8M)</span>
+                <span class="tax-metric-val"><span id="pb-laba11">Rp 0,00</span> <small class="text-muted ms-1">(Pajak: <span id="pb-pajak11">Rp 0,00</span>)</small></span>
+              </div>
+              <div class="tax-metric-row">
+                <span class="tax-metric-label">Porsi Laba Kena 22% (Non-Fasilitas)</span>
+                <span class="tax-metric-val"><span id="pb-laba22">Rp 0,00</span> <small class="text-muted ms-1">(Pajak: <span id="pb-pajak22">Rp 0,00</span>)</small></span>
+              </div>
+              <div class="tax-metric-row">
+                <span class="tax-metric-label">Estimasi Total PPh Badan (1 Tahun)</span>
+                <span class="tax-metric-val" id="pb-total-badan">Rp 0,00</span>
+              </div>
+              <div class="tax-metric-row tax-metric-total">
+                <span class="tax-metric-label">Estimasi Cicilan PPh 25 / Bulan</span>
+                <span class="tax-metric-val" id="pb-pph25">Rp 0,00</span>
               </div>
             </div>
           </div>
@@ -220,7 +275,7 @@
             </thead>
             <tbody>
               <tr>
-                <td colspan="8" class="text-center text-muted py-3">Klik tombol <b>Generate</b> untuk menampilkan laporan pajak berdasarkan settingan perusahaan.</td>
+                <td colspan="8" class="text-center text-muted py-3">Memuat data laporan pajak...</td>
               </tr>
             </tbody>
           </table>
@@ -265,7 +320,7 @@ $(function () {
       if (res.status) {
         toastr.success(res.message);
         if ($('#filter_perusahaan').val() == id) {
-          loadPreview();
+          loadPreview(false);
         }
       } else {
         toastr.error(res.message || 'Gagal menyimpan pengaturan.');
@@ -276,16 +331,20 @@ $(function () {
     });
   });
 
-  function loadPreview() {
+  function loadPreview(showToast = false) {
+    const btn = $('#btn-generate-pajak');
     const idPerusahaan = $('#filter_perusahaan').val();
     const tahun = $('#filter_tahun').val();
     const bulan = $('#filter_bulan').val();
+
+    btn.prop('disabled', true).html('<i class="fa fa-sync fa-spin me-1"></i> Memuat...');
 
     $.post('<?= base_url('keuangan/pajak/preview'); ?>', {
       id_perusahaan: idPerusahaan,
       tahun: tahun,
       bulan: bulan,
     }, function (res) {
+      btn.prop('disabled', false).html('<i class="fa fa-sync me-1"></i> Generate');
       if (!res.status || !res.data) {
         toastr.error(res.message || 'Gagal memuat data.');
         return;
@@ -309,9 +368,11 @@ $(function () {
 
       if (d.pph_badan_detail) {
         const pb = d.pph_badan_detail;
+        $('#pb-omzet').text(fmtRp(sm.total_omzet));
         $('#pb-pembelian').text(fmtRp(pb.total_pembelian));
         $('#pb-beban').text(fmtRp(pb.total_beban));
         $('#pb-laba').text(fmtRp(pb.laba_bersih));
+        $('#pb-total-badan').text(fmtRp(pb.total_pajak_badan));
         $('#pb-pph25').text(fmtRp(pb.angsuran_pph25_bulanan));
         $('#pb-laba11').text(fmtRp(pb.laba_fasilitas_11));
         $('#pb-pajak11').text(fmtRp(pb.pajak_fasilitas_11));
@@ -324,27 +385,39 @@ $(function () {
 
       if (rows.length === 0) {
         tbody.append('<tr><td colspan="8" class="text-center text-muted py-3">Tidak ada data invoice Approved pada periode ini.</td></tr>');
-        return;
+      } else {
+        rows.forEach((r, i) => {
+          tbody.append(`
+            <tr>
+              <td class="text-center">${i + 1}</td>
+              <td>${r.tgl_transaksi || '-'}</td>
+              <td class="fw-semibold">${r.kode_invoice || '-'}</td>
+              <td>${r.nama_buyer || '-'}</td>
+              <td>${r.npwp_buyer || '-'}</td>
+              <td class="text-end">${fmtRp(r.dpp)}</td>
+              <td class="text-end">${fmtRp(r.ppn_estimasi)}</td>
+              <td class="text-end">${fmtRp(r.pph_estimasi)}</td>
+            </tr>
+          `);
+        });
       }
 
-      rows.forEach((r, i) => {
-        tbody.append(`
-          <tr>
-            <td class="text-center">${i + 1}</td>
-            <td>${r.tgl_transaksi || '-'}</td>
-            <td class="fw-semibold">${r.kode_invoice || '-'}</td>
-            <td>${r.nama_buyer || '-'}</td>
-            <td>${r.npwp_buyer || '-'}</td>
-            <td class="text-end">${fmtRp(r.dpp)}</td>
-            <td class="text-end">${fmtRp(r.ppn_estimasi)}</td>
-            <td class="text-end">${fmtRp(r.pph_estimasi)}</td>
-          </tr>
-        `);
-      });
-    }, 'json');
+      if (showToast) {
+        toastr.success(`Laporan pajak diperbarui (${sm.jumlah_invoice} invoice).`);
+      }
+    }, 'json').fail(function () {
+      btn.prop('disabled', false).html('<i class="fa fa-sync me-1"></i> Generate');
+      toastr.error('Gagal mengambil data laporan pajak.');
+    });
   }
 
-  $('#btn-generate-pajak').on('click', loadPreview);
+  $('#btn-generate-pajak').on('click', function () {
+    loadPreview(true);
+  });
+
+  $('#filter_perusahaan, #filter_tahun, #filter_bulan').on('change', function () {
+    loadPreview(false);
+  });
 
   $('#btn-export-pajak').on('click', function () {
     const idPerusahaan = $('#filter_perusahaan').val();
@@ -353,7 +426,7 @@ $(function () {
     window.open('<?= base_url('keuangan/pajak/export-excel'); ?>/' + idPerusahaan + '/' + tahun + '/' + bulan, '_blank');
   });
 
-  loadPreview();
+  loadPreview(false);
 });
 </script>
 <?= $this->endSection('script'); ?>

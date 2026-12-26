@@ -321,7 +321,8 @@ class Mpajak extends Model
             $idList = implode(',', $invIds);
             $detRows = $this->db->query("
                 SELECT tid.id_invoice, tid.id_ref, tid.tipe_id,
-                       COALESCE(NULLIF(tid.total, 0), tid.grand_total, 0) AS det_amt,
+                       COALESCE(NULLIF(tid.total, 0), tid.grand_total, 0) AS det_net,
+                       COALESCE(tid.down_payment, 0) AS det_dp,
                        tso.kode_sales_order,
                        COALESCE(rk.nama, '-') AS so_buyer,
                        COALESCE((SELECT SUM(qty * harga_satuan) FROM trans_sales_order_ukuran WHERE id_sales_order = tso.id), 0) + COALESCE(tso.pengiriman, 0) AS nilai_so
@@ -346,7 +347,10 @@ class Mpajak extends Model
                 $soMap[$key]['omzet_invoice'] += $omz;
                 $soMap[$key]['invoices'][$ir->kode_invoice] = $ir->kode_invoice;
             } else {
-                $sumDet = array_sum(array_map(fn($d) => (float)$d->det_amt, $dets));
+                $sumNet = array_sum(array_map(fn($d) => (float)$d->det_net, $dets));
+                $sumBruto = array_sum(array_map(fn($d) => (float)$d->det_net + (float)$d->det_dp, $dets));
+                $useBruto = (abs($sumBruto - $omz) < abs($sumNet - $omz));
+                $sumDet = $useBruto ? $sumBruto : $sumNet;
                 $allocated = 0.0;
                 $lastIdx = count($dets) - 1;
                 foreach ($dets as $idx => $d) {
@@ -359,10 +363,11 @@ class Mpajak extends Model
                     $buyer = !empty($d->so_buyer) && $d->so_buyer !== '-' ? $d->so_buyer : $ir->buyer;
                     $ensureSo($key, $kode, $buyer, (float)($d->nilai_so ?? 0));
 
+                    $weight = $useBruto ? ((float)$d->det_net + (float)$d->det_dp) : (float)$d->det_net;
                     if ($idx === $lastIdx) {
                         $portion = round($omz - $allocated, 2);
                     } else {
-                        $portion = ($sumDet > 0) ? round($omz * ((float)$d->det_amt / $sumDet), 2) : ($idx === 0 ? $omz : 0.0);
+                        $portion = ($sumDet > 0) ? round($omz * ($weight / $sumDet), 2) : ($idx === 0 ? $omz : 0.0);
                         $allocated += $portion;
                     }
                     $soMap[$key]['omzet_invoice'] += $portion;

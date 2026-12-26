@@ -260,8 +260,6 @@ class BarangMasuk extends BaseController
             $resDataDetSO = null;
             if ($resData->id_kategori == 12 || $resData->id_kategori == 1 || $resData->id_kategori == 15) {
                 $resDataDetSO = $this->mRef->getDataDetSO($id);
-            } else if (!empty($results) && is_object($results) && !empty($results->id)) {
-                $resDataDetSO = $this->mTrfDet->getDataDetSO($results->id);
             }
             if (!empty($resDataDetSO) && is_array($resDataDetSO)) {
                 foreach ($resDataDetSO as &$rSO) {

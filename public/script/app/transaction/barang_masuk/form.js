@@ -794,8 +794,8 @@ function loadDataSo(callback = null) {
                         btnAdd.show();
                         refData = [];
                         xrefData = [];
-                        dtList.setData(data.dataSO || []);
-                        dtListProduksi.setData(data.dataSO || []);
+                        dtList.setData([]);
+                        dtListProduksi.setData([]);
 
                         // Jika transfer non-produksi membawa detail barang/benang (dataSODet), masukkan ke dtListDetail
                         if (hasSODet && typeof dtListDetail !== 'undefined') {

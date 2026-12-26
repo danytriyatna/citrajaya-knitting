@@ -116,27 +116,55 @@ class Mpajak extends Model
         }
         unset($inv);
 
-        // Selalu hitung komponen Pembelian (PO), Beban Operasional (trans_akun_det), Laba Bersih,
-        // serta simulasi Tarif Pasal 31E agar selalu tampil di ringkasan laporan pajak perusahaan.
-        $builderPo = $this->db->table('trans_po_header ad');
-        $builderPo->select('COALESCE(SUM(ad.total), 0) AS total_po', false);
-        $builderPo->where('ad.active', 1);
-        $builderPo->where('EXTRACT(YEAR FROM ad.po_date) =', $tahunInt);
-        if ($bulanInt !== null) {
-            $builderPo->where('EXTRACT(MONTH FROM ad.po_date) =', $bulanInt);
+        // Hitung komponen Biaya Produksi (identik dgn Rpt_laba_rugi: < 2026-08-01 dr PO Pembayaran, >= 2026-08-01 dr BTK Approved),
+        // Beban Operasional (trans_akun_det), Laba Bersih, dan Simulasi Pasal 31E.
+        $startDate = $bulanInt !== null
+            ? sprintf('%04d-%02d-01', $tahunInt, $bulanInt)
+            : sprintf('%04d-01-01', $tahunInt);
+        $endDate = $bulanInt !== null
+            ? date('Y-m-t', strtotime($startDate))
+            : sprintf('%04d-12-31', $tahunInt);
+
+        $cutoff = '2026-08-01';
+        $totalBiayaProduksi = 0.0;
+
+        if ($startDate < $cutoff) {
+            $poEnd = min($endDate, '2026-07-31');
+            $rowPoPay = $this->db->table('trans_po_pembayaran tpp')
+                ->select('COALESCE(SUM(tpp.total_bayar), 0) AS total_bayar', false)
+                ->where('tpp.active', 1)
+                ->where('tpp.pay_date >=', $startDate)
+                ->where('tpp.pay_date <=', $poEnd)
+                ->get()->getRow();
+            $totalBiayaProduksi += (float)($rowPoPay->total_bayar ?? 0);
         }
-        $rowPo = $builderPo->get()->getRow();
-        $totalPembelian = (float)($rowPo->total_po ?? 0);
+
+        if ($endDate >= $cutoff) {
+            $btkStart = max($startDate, $cutoff);
+            $rowBtk = $this->db->query("
+                SELECT COALESCE(SUM(tbd.qty * COALESCE(NULLIF(tbd.price, 0), rb.harga_satuan, 0)), 0) AS total_btk
+                FROM trans_barang_detail tbd
+                JOIN trans_barang_header tbh ON tbh.id = CAST(tbd.id_header AS INTEGER)
+                LEFT JOIN ref_barang rb ON rb.id = tbd.id_barang
+                WHERE tbh.jenis_transaksi = 2
+                  AND tbh.id_kategori IN (5, 16)
+                  AND tbh.status = 1
+                  AND tbh.active = 1
+                  AND tbh.tanggal >= ?
+                  AND tbh.tanggal <= ?
+            ", [$btkStart, $endDate])->getRow();
+            $totalBiayaProduksi += (float)($rowBtk->total_btk ?? 0);
+        }
+        $totalPembelian = $totalBiayaProduksi;
 
         $builderBeban = $this->db->table('trans_akun_det ai');
         $builderBeban->select('COALESCE(SUM(ai.jumlah), 0) AS total_beban', false);
+        $builderBeban->join('m_coa mc', 'ai.coa_id = mc.id', 'inner');
         $builderBeban->join('trans_akun ay', 'ai.trans_akun_id = ay.id', 'inner');
-        $builderBeban->where('ai.active', 1);
         $builderBeban->where('ay.active', 1);
-        $builderBeban->where('EXTRACT(YEAR FROM ay.trans_akun_date) =', $tahunInt);
-        if ($bulanInt !== null) {
-            $builderBeban->where('EXTRACT(MONTH FROM ay.trans_akun_date) =', $bulanInt);
-        }
+        $builderBeban->where('ay.trans_akun_date >=', $startDate);
+        $builderBeban->where('ay.trans_akun_date <=', $endDate);
+        $builderBeban->where('(CAST(mc.kode AS INTEGER) >= 5000 AND MOD(CAST(mc.kode AS INTEGER), 1000) != 0)');
         $rowBeban = $builderBeban->get()->getRow();
         $totalBebanKeuangan = (float)($rowBeban->total_beban ?? 0);
 

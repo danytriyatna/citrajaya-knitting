@@ -195,7 +195,7 @@ class Pajak extends BaseController
 
             $ringkasanRows = [
                 ['Total Omzet / Penjualan (DPP)', $summary['total_omzet']],
-                ['Total Pembelian (PO)', $pb['total_pembelian']],
+                ['Total Biaya Produksi (Pemakaian Bahan/BTK)', $pb['total_pembelian']],
                 ['Total Beban Operasional', $pb['total_beban']],
                 ['Laba Bersih Estimasi', $pb['laba_bersih']],
                 ['Porsi Laba Kena Tarif 11% (Fasilitas 4,8M)', $pb['laba_fasilitas_11']],

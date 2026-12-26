@@ -223,7 +223,7 @@
                 <span class="tax-metric-val" id="pb-omzet">Rp 0,00</span>
               </div>
               <div class="tax-metric-row">
-                <span class="tax-metric-label">Total Pembelian (PO)</span>
+                <span class="tax-metric-label">Total Biaya Produksi (Pemakaian Bahan/BTK)</span>
                 <span class="tax-metric-val text-danger" id="pb-pembelian">Rp 0,00</span>
               </div>
               <div class="tax-metric-row">

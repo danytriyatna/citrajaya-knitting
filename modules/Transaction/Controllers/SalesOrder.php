@@ -1967,6 +1967,15 @@ class SalesOrder extends BaseController
       }
 
       $this->data['data'] = !empty($resData) ? $resData : [];
+      $this->data['dp_list'] = !empty($resData->id)
+          ? $this->db->table('trans_sales_order_dp')
+              ->select('urutan, nominal, tgl_dp')
+              ->where('id_sales_order', (int)$resData->id)
+              ->where('active', 1)
+              ->orderBy('urutan', 'ASC')
+              ->orderBy('id', 'ASC')
+              ->get()->getResult()
+          : [];
       $this->data['ukuran'] = !empty($ukuranKeysInc) ? $ukuranKeysInc : [];
       $this->data['detail'] = !empty($resDataDetail) ? $finalData : [];
     }

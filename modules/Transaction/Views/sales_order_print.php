@@ -318,13 +318,30 @@
                          <?= "Rp." . number_format(round($sub_total_jumlah)) ?>
                     </th>
                 </tr>
+                <?php
+                    $uang_dp = 0;
+                    if (!empty($dp_list) && is_array($dp_list)) :
+                        foreach ($dp_list as $dpIdx => $dpRow) :
+                            $nomDp = (float)($dpRow->nominal ?? 0);
+                            $uang_dp += $nomDp;
+                            $labelDp = count($dp_list) > 1 ? ('DP ' . ($dpIdx + 1)) : 'DP';
+                            $tglDpStr = !empty($dpRow->tgl_dp) ? formatTanggalIndonesia($dpRow->tgl_dp) : '';
+                ?>
                 <tr>
-                    <?php 
-
+                    <th style="font-size: 12px; text-align: right; padding-right: 6px; border-right:1px solid #000; border-left:1px solid #000;" colspan="<?= count($ukuran) + 4 ?>">
+                        <?= $labelDp ?><?= $tglDpStr !== '' ? ' ( ' . $tglDpStr . ' )' : '' ?>
+                    </th>
+                    <th style="font-size: 12px; text-align: right; border:1px solid #000; padding-right: 6px;">
+                        <?= $nomDp > 0 ? "Rp." . number_format(round($nomDp)) : "-" ?>
+                    </th>
+                </tr>
+                <?php
+                        endforeach;
+                    else :
                         $uang_dp = !empty($data->uang_dp) ? $data->uang_dp : 0;
                         $uang_dp += !empty($data->uang_dp_2) ? $data->uang_dp_2 : 0;
-                    
-                    ?>
+                ?>
+                <tr>
                     <th style="font-size: 12px; text-align: right; padding-right: 6px; border-right:1px solid #000; border-left:1px solid #000;" colspan="<?= count($ukuran) + 4 ?>">
                         DP ( <?= !empty($data->tgl_dp) ? formatTanggalIndonesia($data->tgl_dp) : null ?> ) <?= !empty($data->tgl_dp_2) ? 'dan DP 2 ( '.formatTanggalIndonesia($data->tgl_dp_2).' )' : null ?>
                     </th>
@@ -332,6 +349,7 @@
                          <?= !empty($uang_dp) ? "Rp." . number_format(round($uang_dp)) : "-" ?>
                     </th>
                 </tr>
+                <?php endif; ?>
                 <tr>
                     <th style="font-size: 12px; text-align: right; padding-right: 6px; border-bottom:1px solid #000; border-right:1px solid #000; border-left:1px solid #000;" colspan="<?= count($ukuran) + 4?>">
                         SISA PEMBAYARAN

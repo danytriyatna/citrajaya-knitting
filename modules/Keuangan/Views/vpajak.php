@@ -237,9 +237,9 @@
             </div>
           </div>
 
-          <div class="col-md-6">
+          <div class="col-md-6 d-none" id="pph-badan-panel">
             <div class="tax-panel h-100">
-              <div class="tax-panel-head">Simulasi Hitung PPh Badan (Pasal 31E)</div>
+              <div class="tax-panel-head">Rincian Hitung PPh Badan (Pasal 31E)</div>
               <div class="tax-metric-row">
                 <span class="tax-metric-label">Porsi Laba Kena 11% (Fasilitas s/d 4,8M)</span>
                 <span class="tax-metric-val"><span id="pb-laba11">Rp 0,00</span> <small class="text-muted ms-1">(Pajak: <span id="pb-pajak11">Rp 0,00</span>)</small></span>
@@ -377,10 +377,13 @@ $(function () {
 
       if (st.skema_pph === 'PPH_FINAL_05') {
         $('#sum-pph-note').text(`${st.pph_tarif}% × Total Omzet (PPh Final UMKM)`);
+        $('#pph-badan-panel').addClass('d-none');
       } else if (st.skema_pph === 'PPH_BADAN') {
         $('#sum-pph-note').text('Tarif Pasal 31E dari Laba Bersih');
+        $('#pph-badan-panel').removeClass('d-none');
       } else {
         $('#sum-pph-note').text('Skema PPh Tidak Aktif');
+        $('#pph-badan-panel').addClass('d-none');
       }
 
       if (d.pph_badan_detail) {

@@ -195,12 +195,12 @@ class Pajak extends BaseController
         $gets->getStyle("F{$ix}:H{$ix}")->getNumberFormat()->setFormatCode('#,##0.00');
         $gets->getStyle("A{$ix}:H{$ix}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
 
-        // Blok Ringkasan Laba Rugi & Simulasi PPh Badan (Pasal 31E)
+        // Blok Ringkasan Laba Rugi (dan Rincian PPh Badan hanya jika skema aktif = PPH_BADAN)
         if (!empty($res['pph_badan_detail'])) {
             $pb = $res['pph_badan_detail'];
             $rx = $ix + 2;
             $gets->mergeCells("A{$rx}:H{$rx}");
-            $gets->setCellValue("A{$rx}", 'RINGKASAN LABA RUGI & SIMULASI PPH BADAN (PASAL 31E)');
+            $gets->setCellValue("A{$rx}", $setting['skema_pph'] === 'PPH_BADAN' ? 'RINGKASAN LABA RUGI & PERHITUNGAN PPH BADAN (PASAL 31E)' : 'RINGKASAN LABA RUGI PERUSAHAAN');
             $gets->getStyle("A{$rx}")->getFont()->setName('Arial Narrow')->setSize(11)->setBold(true);
             $gets->getStyle("A{$rx}:H{$rx}")->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('C5D9F1');
             $gets->getStyle("A{$rx}:H{$rx}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
@@ -210,13 +210,15 @@ class Pajak extends BaseController
                 ['Total Biaya Produksi (Pemakaian Bahan/BTK)', $pb['total_pembelian']],
                 ['Total Beban Operasional', $pb['total_beban']],
                 ['Laba Bersih Estimasi', $pb['laba_bersih']],
-                ['Porsi Laba Kena Tarif 11% (Fasilitas 4,8M)', $pb['laba_fasilitas_11']],
-                ['Pajak Porsi 11%', $pb['pajak_fasilitas_11']],
-                ['Porsi Laba Kena Tarif 22% (Non-Fasilitas)', $pb['laba_non_fasilitas_22']],
-                ['Pajak Porsi 22%', $pb['pajak_non_fasilitas_22']],
-                ['Total Estimasi PPh Badan (Pasal 31E)', $pb['total_pajak_badan']],
-                ['Estimasi Angsuran PPh 25 / Bulan', $pb['angsuran_pph25_bulanan']],
             ];
+            if ($setting['skema_pph'] === 'PPH_BADAN') {
+                $ringkasanRows[] = ['Porsi Laba Kena Tarif 11% (Fasilitas 4,8M)', $pb['laba_fasilitas_11']];
+                $ringkasanRows[] = ['Pajak Porsi 11%', $pb['pajak_fasilitas_11']];
+                $ringkasanRows[] = ['Porsi Laba Kena Tarif 22% (Non-Fasilitas)', $pb['laba_non_fasilitas_22']];
+                $ringkasanRows[] = ['Pajak Porsi 22%', $pb['pajak_non_fasilitas_22']];
+                $ringkasanRows[] = ['Total Estimasi PPh Badan (Pasal 31E)', $pb['total_pajak_badan']];
+                $ringkasanRows[] = ['Estimasi Angsuran PPh 25 / Bulan', $pb['angsuran_pph25_bulanan']];
+            }
             foreach ($ringkasanRows as $rInfo) {
                 $rx++;
                 $gets->mergeCells("A{$rx}:E{$rx}");

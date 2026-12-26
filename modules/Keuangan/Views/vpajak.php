@@ -47,6 +47,22 @@
         <span class="text-muted small">Default awal: Non-PKP (dapat diubah kapan saja)</span>
       </div>
       <div class="card-body">
+        <div class="row g-2 mb-3 d-none" id="pph-badan-box">
+          <div class="col-12">
+            <div class="border rounded p-3 bg-light">
+              <div class="fw-bold small mb-2 text-uppercase text-secondary">Simulasi Hitung Otomatis PPh Badan (Pasal 31E)</div>
+              <div class="row g-2 small">
+                <div class="col-md-3">Pembelian (PO): <strong id="pb-pembelian">Rp 0</strong></div>
+                <div class="col-md-3">Beban Operasional: <strong id="pb-beban">Rp 0</strong></div>
+                <div class="col-md-3">Laba Bersih Estimasi: <strong id="pb-laba">Rp 0</strong></div>
+                <div class="col-md-3">Cicilan PPh 25 / Bln: <strong id="pb-pph25">Rp 0</strong></div>
+                <div class="col-md-6">Porsi Laba Kena 11% (Fasilitas 4,8M): <strong id="pb-laba11">Rp 0</strong> → Pajak: <strong id="pb-pajak11">Rp 0</strong></div>
+                <div class="col-md-6">Porsi Laba Kena 22% (Non-Fasilitas): <strong id="pb-laba22">Rp 0</strong> → Pajak: <strong id="pb-pajak22">Rp 0</strong></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="table-responsive">
           <table class="table table-bordered table-sm align-middle mb-0">
             <thead class="table-light">
@@ -172,6 +188,22 @@
           </div>
         </div>
 
+        <div class="row g-2 mb-3 d-none" id="pph-badan-box">
+          <div class="col-12">
+            <div class="border rounded p-3 bg-light">
+              <div class="fw-bold small mb-2 text-uppercase text-secondary">Simulasi Hitung Otomatis PPh Badan (Pasal 31E)</div>
+              <div class="row g-2 small">
+                <div class="col-md-3">Pembelian (PO): <strong id="pb-pembelian">Rp 0</strong></div>
+                <div class="col-md-3">Beban Operasional: <strong id="pb-beban">Rp 0</strong></div>
+                <div class="col-md-3">Laba Bersih Estimasi: <strong id="pb-laba">Rp 0</strong></div>
+                <div class="col-md-3">Cicilan PPh 25 / Bln: <strong id="pb-pph25">Rp 0</strong></div>
+                <div class="col-md-6">Porsi Laba Kena 11% (Fasilitas 4,8M): <strong id="pb-laba11">Rp 0</strong> → Pajak: <strong id="pb-pajak11">Rp 0</strong></div>
+                <div class="col-md-6">Porsi Laba Kena 22% (Non-Fasilitas): <strong id="pb-laba22">Rp 0</strong> → Pajak: <strong id="pb-pajak22">Rp 0</strong></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="table-responsive">
           <table class="table table-bordered table-sm table-hover mb-0" id="tbl-pajak-preview">
             <thead class="table-light">
@@ -274,6 +306,21 @@ $(function () {
       $('#sum-omzet').text(fmtRp(sm.total_omzet));
       $('#sum-ppn').text(fmtRp(sm.total_ppn_keluaran));
       $('#sum-pph').text(fmtRp(sm.total_pph_estimasi));
+
+      if (st.skema_pph === 'PPH_BADAN' && d.pph_badan_detail) {
+        const pb = d.pph_badan_detail;
+        $('#pb-pembelian').text(fmtRp(pb.total_pembelian));
+        $('#pb-beban').text(fmtRp(pb.total_beban));
+        $('#pb-laba').text(fmtRp(pb.laba_bersih));
+        $('#pb-pph25').text(fmtRp(pb.angsuran_pph25_bulanan));
+        $('#pb-laba11').text(fmtRp(pb.laba_fasilitas_11));
+        $('#pb-pajak11').text(fmtRp(pb.pajak_fasilitas_11));
+        $('#pb-laba22').text(fmtRp(pb.laba_non_fasilitas_22));
+        $('#pb-pajak22').text(fmtRp(pb.pajak_non_fasilitas_22));
+        $('#pph-badan-box').removeClass('d-none');
+      } else {
+        $('#pph-badan-box').addClass('d-none');
+      }
 
       const tbody = $('#tbl-pajak-preview tbody');
       tbody.empty();

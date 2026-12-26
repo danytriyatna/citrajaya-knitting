@@ -61,7 +61,7 @@ class Mpajak extends Model
             ti.id,
             ti.kode_invoice,
             ti.tgl_transaksi,
-            COALESCE(rk.nama_konsumen, '-') AS nama_buyer,
+            COALESCE(rk.nama, '-') AS nama_buyer,
             COALESCE(NULLIF(TRIM(rk.npwp), ''), '-') AS npwp_buyer,
             COALESCE(ti.total, 0) AS dpp,
             COALESCE(ti.pph_total, 0) AS ppn_tercatat,

@@ -178,7 +178,7 @@
         <div class="row g-2 mb-3" id="summary-box">
           <div class="col-md-4 kpi-main">
             <div class="tax-kpi">
-              <div class="tax-kpi-label">Jumlah Transaksi Masuk</div>
+              <div class="tax-kpi-label">Jumlah Invoice (Approved)</div>
               <p class="tax-kpi-value" id="sum-jml">0</p>
             </div>
           </div>
@@ -223,6 +223,14 @@
                 <span class="tax-metric-label">Laba Bersih Estimasi</span>
                 <span class="tax-metric-val" id="pb-laba">Rp 0,00</span>
               </div>
+              <div class="tax-metric-row bg-light">
+                <span class="tax-metric-label small text-muted">Info Cash-In (Menu Laba Rugi: DP + CR)</span>
+                <span class="tax-metric-val small text-muted" id="pb-cashin">Rp 0,00</span>
+              </div>
+              <div class="tax-metric-row bg-light">
+                <span class="tax-metric-label small text-muted">Selisih Beda Waktu / Uang Muka (Non-Objek PPh)</span>
+                <span class="tax-metric-val small text-muted" id="pb-selisih-cashin">Rp 0,00</span>
+              </div>
             </div>
           </div>
 
@@ -253,25 +261,24 @@
           <table class="table table-bordered table-sm table-hover mb-0" id="tbl-pajak-preview">
             <thead class="table-light">
               <tr>
-                <th style="width: 4%;" class="text-center">No</th>
-                <th style="width: 10%;">Tanggal</th>
-                <th style="width: 13%;">Jenis</th>
-                <th style="width: 13%;">No. Transaksi</th>
+                <th style="width: 5%;" class="text-center">No</th>
+                <th style="width: 11%;">Tanggal</th>
+                <th style="width: 14%;">No. Invoice</th>
                 <th>Buyer</th>
-                <th style="width: 15%;">Rekening</th>
-                <th style="width: 14%;" class="text-end">Omzet / Masuk</th>
-                <th style="width: 11%;" class="text-end col-ppn d-none">PPN Keluaran</th>
-                <th style="width: 11%;" class="text-end col-pph d-none">Estimasi PPh</th>
+                <th style="width: 16%;">NPWP Buyer</th>
+                <th style="width: 14%;" class="text-end">Omzet / DPP</th>
+                <th style="width: 12%;" class="text-end col-ppn d-none">PPN Keluaran</th>
+                <th style="width: 12%;" class="text-end col-pph d-none">Estimasi PPh</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td colspan="9" class="text-center text-muted py-3">Memuat data laporan pajak...</td>
+                <td colspan="8" class="text-center text-muted py-3">Memuat data laporan pajak...</td>
               </tr>
             </tbody>
             <tfoot class="table-light fw-bold" id="tbl-pajak-foot">
               <tr>
-                <td colspan="6" class="text-end">TOTAL</td>
+                <td colspan="5" class="text-end">TOTAL</td>
                 <td class="text-end" id="foot-omzet">Rp 0,00</td>
                 <td class="text-end col-ppn d-none" id="foot-ppn">Rp 0,00</td>
                 <td class="text-end col-pph d-none" id="foot-pph">Rp 0,00</td>
@@ -416,6 +423,9 @@ $(function () {
 
         $('#pb-total-badan').text(fmtRp(pb.total_pajak_badan));
         $('#pb-pph25').text(fmtRp(pb.angsuran_pph25_bulanan));
+        $('#pb-cashin').text(fmtRp(pb.cash_in_laba_rugi));
+        const selVal = parseFloat(pb.selisih_cash_in) || 0;
+        $('#pb-selisih-cashin').text((selVal >= 0 ? '+' : '-') + fmtRp(Math.abs(selVal)));
         $('#pb-laba11').text(fmtRp(pb.laba_fasilitas_11));
         $('#pb-pajak11').text(fmtRp(pb.pajak_fasilitas_11));
         $('#pb-laba22').text(fmtRp(pb.laba_non_fasilitas_22));
@@ -428,9 +438,9 @@ $(function () {
       let sumPphBaris = 0;
       const ppnColCls = st.is_pkp ? 'text-end col-ppn' : 'text-end col-ppn d-none';
       const pphColCls = showRowPph ? 'text-end col-pph' : 'text-end col-pph d-none';
-      const emptyColspan = 7 + (st.is_pkp ? 1 : 0) + (showRowPph ? 1 : 0);
+      const emptyColspan = 6 + (st.is_pkp ? 1 : 0) + (showRowPph ? 1 : 0);
       if (rows.length === 0) {
-        tbody.append(`<tr><td colspan="${emptyColspan}" class="text-center text-muted py-3">Tidak ada data uang masuk pada periode ini.</td></tr>`);
+        tbody.append(`<tr><td colspan="${emptyColspan}" class="text-center text-muted py-3">Tidak ada data invoice Approved pada periode ini.</td></tr>`);
       } else {
         rows.forEach((r, i) => {
           sumPphBaris += (parseFloat(r.pph_estimasi) || 0);
@@ -438,10 +448,9 @@ $(function () {
             <tr>
               <td class="text-center">${i + 1}</td>
               <td>${r.tgl_transaksi || '-'}</td>
-              <td>${r.jenis_trx || '-'}</td>
-              <td class="fw-semibold">${r.kode_transaksi || '-'}</td>
+              <td class="fw-semibold">${r.kode_invoice || '-'}</td>
               <td>${r.nama_buyer || '-'}</td>
-              <td>${r.tipe_bayar || '-'}</td>
+              <td>${r.npwp_buyer || '-'}</td>
               <td class="text-end">${fmtRp(r.dpp)}</td>
               <td class="${ppnColCls}">${fmtRp(r.ppn_estimasi)}</td>
               <td class="${pphColCls}">${fmtRp(r.pph_estimasi)}</td>
@@ -455,7 +464,7 @@ $(function () {
       $('#foot-pph').text(fmtRp(showRowPph ? sumPphBaris : sm.total_pph_estimasi));
 
       if (showToast) {
-        toastr.success(`Laporan pajak diperbarui (${sm.jumlah_invoice} transaksi).`);
+        toastr.success(`Laporan pajak diperbarui (${sm.jumlah_invoice} invoice).`);
       }
     }, 'json').fail(function () {
       btn.prop('disabled', false).html('<i class="fa fa-sync me-1"></i> Generate');

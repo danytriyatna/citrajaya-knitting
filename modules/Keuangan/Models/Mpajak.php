@@ -63,87 +63,90 @@ class Mpajak extends Model
         $yearStart = sprintf('%04d-01-01', $tahunInt);
         $yearEnd = sprintf('%04d-12-31', $tahunInt);
 
-        // Tentukan skema PPh OTOMATIS berdasarkan total uang masuk (Omzet Laba Rugi: DP SO + Customer Receipt) 1 tahun penuh:
+        // Tentukan skema PPh OTOMATIS berdasarkan total omzet fiskal (Sales Invoice Approved) 1 tahun penuh:
         // - Omzet Tahunan <= 4,8M -> PPH_FINAL_05 (PPh Final UMKM 0,5%)
         // - Omzet Tahunan >  4,8M -> PPH_BADAN (PPh Badan Pasal 31E: 11% + 22%)
-        $rowYearDp = $this->db->query("
-            SELECT COALESCE(SUM(dp.nominal), 0) AS total_dp
-            FROM trans_sales_order_dp dp
-            INNER JOIN trans_sales_order tso ON tso.id = dp.id_sales_order
-            WHERE tso.active = 1 AND dp.active = 1 AND dp.nominal > 0
-              AND dp.tgl_dp >= ? AND dp.tgl_dp <= ?
-        ", [$yearStart, $yearEnd])->getRow();
-
-        $rowYearCr = $this->db->query("
-            SELECT COALESCE(SUM(tcr.total_bayar), 0) AS total_cr
-            FROM trans_customer_receipt tcr
-            WHERE tcr.active = 1 AND tcr.total_bayar > 0
-              AND tcr.tgl_transaksi >= ? AND tcr.tgl_transaksi <= ?
-        ", [$yearStart, $yearEnd])->getRow();
-
-        $omzetTahunan = (float)($rowYearDp->total_dp ?? 0) + (float)($rowYearCr->total_cr ?? 0);
-        // Catatan: saat ini seluruh penerimaan SO & CR di Laba Rugi adalah milik P1 (id=1)
-        if ((int)$idPerusahaan !== 1) {
-            $omzetTahunan = 0.0;
-        }
+        $rowOmzetTh = $this->db->table('trans_invoice ti')
+            ->select('COALESCE(SUM(CASE WHEN COALESCE(ti.total, 0) > 0 THEN ti.total ELSE COALESCE(ti.grand_total, 0) END), 0) AS omzet_th', false)
+            ->where('ti.active', 1)
+            ->where('ti.status', 1)
+            ->where('EXTRACT(YEAR FROM ti.tgl_transaksi) =', $tahunInt)
+            ->where('COALESCE(ti.id_perusahaan, 1) =', (int)$idPerusahaan)
+            ->get()->getRow();
+        $omzetTahunan = (float)($rowOmzetTh->omzet_th ?? 0);
         $skemaPph = ($omzetTahunan <= 4800000000.0) ? 'PPH_FINAL_05' : 'PPH_BADAN';
         $pphTarif = ($skemaPph === 'PPH_FINAL_05') ? 0.50 : 22.00;
 
-        // Ambil rincian uang masuk periode terpilih (identik 1:1 dgn Rpt_laba_rugi: DP SO + Customer Receipt)
-        $rows = [];
-        if ((int)$idPerusahaan === 1) {
-            $sqlUangMasuk = "
-                SELECT
-                    'DP Sales Order' AS jenis_trx,
-                    dp.tgl_dp AS tgl_transaksi,
-                    tso.kode_sales_order AS kode_transaksi,
-                    COALESCE(rk.nama, '-') AS nama_buyer,
-                    COALESCE(NULLIF(TRIM(rk.npwp), ''), '-') AS npwp_buyer,
-                    COALESCE(CONCAT(rr.rekening_no, ' - ', rr.rekening_bank), '-') AS tipe_bayar,
-                    dp.nominal AS nominal
-                FROM trans_sales_order_dp dp
-                INNER JOIN trans_sales_order tso ON tso.id = dp.id_sales_order
-                LEFT JOIN ref_rekening rr ON rr.id = dp.type_dp
-                LEFT JOIN ref_konsumen rk ON rk.id = tso.id_konsumen
-                WHERE tso.active = 1 AND dp.active = 1 AND dp.nominal > 0
-                  AND dp.tgl_dp >= ? AND dp.tgl_dp <= ?
-
-                UNION ALL
-
-                SELECT
-                    'Customer Receipt' AS jenis_trx,
-                    tcr.tgl_transaksi AS tgl_transaksi,
-                    tcr.kode_cr AS kode_transaksi,
-                    COALESCE(rk.nama, '-') AS nama_buyer,
-                    COALESCE(NULLIF(TRIM(rk.npwp), ''), '-') AS npwp_buyer,
-                    COALESCE(CONCAT(rr.rekening_no, ' - ', rr.rekening_bank), '-') AS tipe_bayar,
-                    tcr.total_bayar AS nominal
-                FROM trans_customer_receipt tcr
-                LEFT JOIN ref_rekening rr ON rr.id = tcr.id_rekening
-                LEFT JOIN ref_konsumen rk ON rk.id = tcr.id_konsumen
-                WHERE tcr.active = 1 AND tcr.total_bayar > 0
-                  AND tcr.tgl_transaksi >= ? AND tcr.tgl_transaksi <= ?
-
-                ORDER BY tgl_transaksi ASC, kode_transaksi ASC
-            ";
-            $rows = $this->db->query($sqlUangMasuk, [$startDate, $endDate, $startDate, $endDate])->getResult();
+        // Ambil Sales Invoice Approved (basis pengakuan omzet fiskal / accrual sesuai UU KUP & PSAK)
+        $builderInv = $this->db->table('trans_invoice ti');
+        $builderInv->select("
+            ti.id,
+            ti.kode_invoice,
+            ti.tgl_transaksi,
+            COALESCE(rk.nama, '-') AS nama_buyer,
+            COALESCE(NULLIF(TRIM(rk.npwp), ''), '-') AS npwp_buyer,
+            COALESCE(ti.total, 0) AS dpp,
+            COALESCE(ti.pph_total, 0) AS ppn_tercatat,
+            COALESCE(ti.grand_total, 0) AS grand_total
+        ", false);
+        $builderInv->join('ref_konsumen rk', 'rk.id = ti.id_konsumen', 'left');
+        $builderInv->where('ti.active', 1);
+        $builderInv->where('ti.status', 1);
+        $builderInv->where('EXTRACT(YEAR FROM ti.tgl_transaksi) =', $tahunInt);
+        if ($bulanInt !== null) {
+            $builderInv->where('EXTRACT(MONTH FROM ti.tgl_transaksi) =', $bulanInt);
         }
+        $builderInv->where('COALESCE(ti.id_perusahaan, 1) =', (int)$idPerusahaan);
+        $builderInv->orderBy('ti.tgl_transaksi', 'ASC');
+        $builderInv->orderBy('ti.id', 'ASC');
+
+        $rows = $builderInv->get()->getResult();
 
         $totalOmzet = 0.0;
         $totalPpnKeluaran = 0.0;
         $totalPphEstimasi = 0.0;
 
         foreach ($rows as &$r) {
-            $nom = (float)($r->nominal ?? 0);
-            $r->dpp = $nom;
-            $r->ppn_estimasi = $isPkp ? round($nom * ($ppnTarif / 100), 2) : 0.0;
-            $r->pph_estimasi = ($skemaPph === 'PPH_FINAL_05') ? round($nom * ($pphTarif / 100), 2) : 0.0;
+            $dpp = (float)$r->dpp;
+            $ppnTercatat = (float)$r->ppn_tercatat;
+            $grandTotal = (float)$r->grand_total;
 
-            $totalOmzet += $nom;
+            if ($dpp <= 0 && $grandTotal > 0) {
+                $dpp = $grandTotal;
+                $r->dpp = $dpp;
+            }
+
+            $r->ppn_estimasi = 0.0;
+            if ($isPkp) {
+                $r->ppn_estimasi = $ppnTercatat > 0 ? $ppnTercatat : round($dpp * ($ppnTarif / 100), 2);
+            }
+            $r->pph_estimasi = ($skemaPph === 'PPH_FINAL_05') ? round($dpp * ($pphTarif / 100), 2) : 0.0;
+
+            $totalOmzet += $dpp;
             $totalPpnKeluaran += $r->ppn_estimasi;
             $totalPphEstimasi += $r->pph_estimasi;
         }
         unset($r);
+
+        // Hitung pembanding Cash-In (DP SO + Customer Receipt) agar transparan terhadap Menu Laba Rugi
+        $cashInLabaRugi = 0.0;
+        if ((int)$idPerusahaan === 1) {
+            $rowCashDp = $this->db->query("
+                SELECT COALESCE(SUM(dp.nominal), 0) AS total_dp
+                FROM trans_sales_order_dp dp
+                INNER JOIN trans_sales_order tso ON tso.id = dp.id_sales_order
+                WHERE tso.active = 1 AND dp.active = 1 AND dp.nominal > 0
+                  AND dp.tgl_dp >= ? AND dp.tgl_dp <= ?
+            ", [$startDate, $endDate])->getRow();
+            $rowCashCr = $this->db->query("
+                SELECT COALESCE(SUM(tcr.total_bayar), 0) AS total_cr
+                FROM trans_customer_receipt tcr
+                WHERE tcr.active = 1 AND tcr.total_bayar > 0
+                  AND tcr.tgl_transaksi >= ? AND tcr.tgl_transaksi <= ?
+            ", [$startDate, $endDate])->getRow();
+            $cashInLabaRugi = (float)($rowCashDp->total_dp ?? 0) + (float)($rowCashCr->total_cr ?? 0);
+        }
+        $selisihCashIn = $cashInLabaRugi - $totalOmzet;
 
         // Hitung komponen Biaya Produksi (identik dgn Rpt_laba_rugi: < 2026-08-01 dr PO Pembayaran, >= 2026-08-01 dr BTK Approved),
         // Beban Operasional (trans_akun_det), Laba Bersih, dan Simulasi Pasal 31E.
@@ -236,6 +239,8 @@ class Mpajak extends Model
             'total_pembelian' => round($totalPembelian, 2),
             'total_beban' => round($totalBebanKeuangan, 2),
             'laba_bersih' => round($labaBersih, 2),
+            'cash_in_laba_rugi' => round($cashInLabaRugi, 2),
+            'selisih_cash_in' => round($selisihCashIn, 2),
             'laba_fasilitas_11' => $labaFasilitas,
             'pajak_fasilitas_11' => $pajakFasilitas,
             'laba_non_fasilitas_22' => $labaNonFasilitas,

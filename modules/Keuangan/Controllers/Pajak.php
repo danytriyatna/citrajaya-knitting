@@ -137,7 +137,7 @@ class Pajak extends BaseController
         $isPkp = !empty($setting['is_pkp']);
         $showRowPph = ($setting['skema_pph'] === 'PPH_FINAL_05');
 
-        $headers = ['NO', 'TANGGAL', 'JENIS', 'NO. TRANSAKSI', 'BUYER', 'REKENING', 'OMZET / MASUK'];
+        $headers = ['NO', 'TANGGAL', 'NO INVOICE', 'BUYER', 'NPWP BUYER', 'OMZET / DPP'];
         if ($isPkp) {
             $headers[] = 'PPN KELUARAN';
         }
@@ -145,7 +145,7 @@ class Pajak extends BaseController
             $headers[] = 'ESTIMASI PPH';
         }
 
-        $colLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'];
+        $colLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
         $cols = array_slice($colLetters, 0, count($headers));
         $lastCol = end($cols);
 
@@ -179,12 +179,11 @@ class Pajak extends BaseController
         foreach ($rows as $r) {
             $gets->setCellValue('A' . $ix, $no++)
                 ->setCellValue('B' . $ix, $r->tgl_transaksi)
-                ->setCellValue('C' . $ix, $r->jenis_trx ?? '-')
-                ->setCellValue('D' . $ix, $r->kode_transaksi ?? '-')
-                ->setCellValue('E' . $ix, $r->nama_buyer)
-                ->setCellValue('F' . $ix, $r->tipe_bayar ?? '-')
-                ->setCellValue('G' . $ix, (float)$r->dpp);
-            $nextColIdx = 7;
+                ->setCellValue('C' . $ix, $r->kode_invoice ?? '-')
+                ->setCellValue('D' . $ix, $r->nama_buyer)
+                ->setCellValue('E' . $ix, $r->npwp_buyer ?? '-')
+                ->setCellValue('F' . $ix, (float)$r->dpp);
+            $nextColIdx = 6;
             if ($isPkp) {
                 $gets->setCellValue($colLetters[$nextColIdx++] . $ix, (float)$r->ppn_estimasi);
             }
@@ -192,15 +191,15 @@ class Pajak extends BaseController
                 $gets->setCellValue($colLetters[$nextColIdx++] . $ix, (float)$r->pph_estimasi);
             }
 
-            $gets->getStyle("G{$ix}:{$lastCol}{$ix}")->getNumberFormat()->setFormatCode('#,##0.00');
+            $gets->getStyle("F{$ix}:{$lastCol}{$ix}")->getNumberFormat()->setFormatCode('#,##0.00');
             $gets->getStyle("A{$ix}:{$lastCol}{$ix}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
             $ix++;
         }
 
-        $gets->mergeCells("A{$ix}:F{$ix}");
+        $gets->mergeCells("A{$ix}:E{$ix}");
         $gets->setCellValue("A{$ix}", 'TOTAL');
-        $gets->setCellValue("G{$ix}", $summary['total_omzet']);
-        $nextColIdx = 7;
+        $gets->setCellValue("F{$ix}", $summary['total_omzet']);
+        $nextColIdx = 6;
         if ($isPkp) {
             $gets->setCellValue($colLetters[$nextColIdx++] . $ix, $summary['total_ppn_keluaran']);
         }
@@ -209,7 +208,7 @@ class Pajak extends BaseController
         }
         $gets->getStyle("A{$ix}:{$lastCol}{$ix}")->getFont()->setBold(true);
         $gets->getStyle("A{$ix}:{$lastCol}{$ix}")->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('C5D9F1');
-        $gets->getStyle("G{$ix}:{$lastCol}{$ix}")->getNumberFormat()->setFormatCode('#,##0.00');
+        $gets->getStyle("F{$ix}:{$lastCol}{$ix}")->getNumberFormat()->setFormatCode('#,##0.00');
         $gets->getStyle("A{$ix}:{$lastCol}{$ix}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
 
         // Blok Ringkasan Laba Rugi (dan Rincian PPh Badan hanya jika skema aktif = PPH_BADAN)
@@ -223,10 +222,12 @@ class Pajak extends BaseController
             $gets->getStyle("A{$rx}:{$lastCol}{$rx}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
 
             $ringkasanRows = [
-                ['Total Omzet / Penjualan (DPP)', $summary['total_omzet']],
+                ['Total Omzet / Penjualan (Sales Invoice Approved)', $summary['total_omzet']],
                 ['Total Biaya Produksi (Pemakaian Bahan/BTK)', $pb['total_pembelian']],
                 ['Total Beban Operasional', $pb['total_beban']],
                 ['Laba Bersih Estimasi', $pb['laba_bersih']],
+                ['Info Pembanding Cash-In (Menu Laba Rugi: DP + CR)', $pb['cash_in_laba_rugi']],
+                ['Selisih Beda Waktu / Uang Muka (Non-Objek PPh)', $pb['selisih_cash_in']],
             ];
             if ($setting['skema_pph'] === 'PPH_BADAN') {
                 $ringkasanRows[] = ['Porsi Laba Kena Tarif 11% (Fasilitas 4,8M)', $pb['laba_fasilitas_11']];
@@ -238,13 +239,13 @@ class Pajak extends BaseController
             }
             foreach ($ringkasanRows as $rInfo) {
                 $rx++;
-                $gets->mergeCells("A{$rx}:F{$rx}");
-                if ($lastCol !== 'G') {
-                    $gets->mergeCells("G{$rx}:{$lastCol}{$rx}");
+                $gets->mergeCells("A{$rx}:E{$rx}");
+                if ($lastCol !== 'F') {
+                    $gets->mergeCells("F{$rx}:{$lastCol}{$rx}");
                 }
                 $gets->setCellValue("A{$rx}", $rInfo[0]);
-                $gets->setCellValue("G{$rx}", $rInfo[1]);
-                $gets->getStyle("G{$rx}")->getNumberFormat()->setFormatCode('#,##0.00');
+                $gets->setCellValue("F{$rx}", $rInfo[1]);
+                $gets->getStyle("F{$rx}")->getNumberFormat()->setFormatCode('#,##0.00');
                 $gets->getStyle("A{$rx}:{$lastCol}{$rx}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
             }
         }

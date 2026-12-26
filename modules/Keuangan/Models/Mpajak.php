@@ -292,6 +292,7 @@ class Mpajak extends Model
                     'buyer' => $buyer,
                     'nilai_so' => $nilaiSo,
                     'dp_sebelumnya' => 0.0,
+                    'cr_sebelumnya' => 0.0,
                     'dp_periode' => 0.0,
                     'cr_periode' => 0.0,
                     'cash_in' => 0.0,
@@ -502,7 +503,7 @@ class Mpajak extends Model
             }
         }
 
-        // 4. Ambil DP tahun/periode sebelumnya (< startDate) untuk SO yang ada di $soMap
+        // 4. Ambil DP & CR tahun/periode sebelumnya (< startDate)
         if ($idPerusahaan === 1 && !empty($soMap)) {
             $soIdsAll = [];
             foreach (array_keys($soMap) as $k) {
@@ -527,17 +528,61 @@ class Mpajak extends Model
                     }
                 }
             }
+
+            // CR dengan tanggal < startDate yang melunasi invoice periode ini (misal CR260100011 tgl 2025-12-31 utk SI260100013)
+            if (!empty($invIds)) {
+                $invIdList = implode(',', array_unique($invIds));
+                $prevCrRows = $this->db->query("
+                    SELECT crd.id_invoice, SUM(crd.pay_item) AS bayar_prev
+                    FROM trans_customer_receipt_detail crd
+                    INNER JOIN trans_customer_receipt tcr ON tcr.id = crd.id_cr
+                    WHERE tcr.active = 1 AND tcr.total_bayar > 0 AND crd.pay_item > 0
+                      AND tcr.tgl_transaksi < ?
+                      AND crd.id_invoice IN ({$invIdList})
+                    GROUP BY crd.id_invoice
+                ", [$startDate])->getResult();
+
+                foreach ($prevCrRows as $pcr) {
+                    $payPrev = (float)$pcr->bayar_prev;
+                    $dets = $invDetailMap[(int)$pcr->id_invoice] ?? [];
+                    if (empty($dets)) {
+                        $key = 'INV_' . (int)$pcr->id_invoice;
+                        if (isset($soMap[$key])) {
+                            $soMap[$key]['cr_sebelumnya'] += $payPrev;
+                        }
+                    } else {
+                        $sumNet = array_sum(array_map(fn($d) => (float)$d->det_net, $dets));
+                        $allocated = 0.0;
+                        $lastIdx = count($dets) - 1;
+                        foreach ($dets as $idx => $d) {
+                            $key = ((int)$d->tipe_id === 2 && !empty($d->kode_sales_order))
+                                ? ('SO_' . (int)$d->id_ref)
+                                : ('REF_' . (int)$d->tipe_id . '_' . (int)$d->id_ref);
+                            if ($idx === $lastIdx) {
+                                $portion = round($payPrev - $allocated, 2);
+                            } else {
+                                $portion = ($sumNet > 0) ? round($payPrev * ((float)$d->det_net / $sumNet), 2) : ($idx === 0 ? $payPrev : 0.0);
+                                $allocated += $portion;
+                            }
+                            if (isset($soMap[$key])) {
+                                $soMap[$key]['cr_sebelumnya'] += $portion;
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         $rows = [];
         foreach ($soMap as $item) {
             $item['dp_sebelumnya'] = round($item['dp_sebelumnya'], 2);
+            $item['cr_sebelumnya'] = round($item['cr_sebelumnya'], 2);
             $item['dp_periode'] = round($item['dp_periode'], 2);
             $item['cr_periode'] = round($item['cr_periode'], 2);
             $item['cash_in'] = round($item['dp_periode'] + $item['cr_periode'], 2);
             $item['omzet_invoice'] = round($item['omzet_invoice'], 2);
             $item['selisih'] = round($item['cash_in'] - $item['omzet_invoice'], 2);
-            $item['selisih_akumulasi'] = round(($item['dp_sebelumnya'] + $item['cash_in']) - $item['omzet_invoice'], 2);
+            $item['selisih_akumulasi'] = round(($item['dp_sebelumnya'] + $item['cr_sebelumnya'] + $item['cash_in']) - $item['omzet_invoice'], 2);
 
             if (abs($item['selisih']) <= 0.01) {
                 continue;

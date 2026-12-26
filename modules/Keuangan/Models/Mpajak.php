@@ -140,25 +140,26 @@ class Mpajak extends Model
         $rowBeban = $builderBeban->get()->getRow();
         $totalBebanKeuangan = (float)($rowBeban->total_beban ?? 0);
 
-        $labaBersih = max(0.0, $totalOmzet - $totalPembelian - $totalBebanKeuangan);
+        $labaBersih = $totalOmzet - $totalPembelian - $totalBebanKeuangan;
+        $labaKenaPajak = max(0.0, $labaBersih);
 
         $batasFasilitas = 4800000000.0;
         $batasMax31E = 50000000000.0;
         $tarifNormal = ($skemaPph === 'PPH_BADAN' && $pphTarif > 0) ? ($pphTarif / 100.0) : 0.22;
         $tarifDiskon = $tarifNormal * 0.5;
 
-        if ($labaBersih <= 0 || $totalOmzet <= 0) {
+        if ($labaKenaPajak <= 0 || $totalOmzet <= 0) {
             $labaFasilitas = 0.0;
             $labaNonFasilitas = 0.0;
         } elseif ($totalOmzet <= $batasFasilitas) {
-            $labaFasilitas = $labaBersih;
+            $labaFasilitas = $labaKenaPajak;
             $labaNonFasilitas = 0.0;
         } elseif ($totalOmzet <= $batasMax31E) {
-            $labaFasilitas = round($labaBersih * ($batasFasilitas / $totalOmzet), 2);
-            $labaNonFasilitas = max(0.0, round($labaBersih - $labaFasilitas, 2));
+            $labaFasilitas = round($labaKenaPajak * ($batasFasilitas / $totalOmzet), 2);
+            $labaNonFasilitas = max(0.0, round($labaKenaPajak - $labaFasilitas, 2));
         } else {
             $labaFasilitas = 0.0;
-            $labaNonFasilitas = $labaBersih;
+            $labaNonFasilitas = $labaKenaPajak;
         }
 
         $pajakFasilitas = round($labaFasilitas * $tarifDiskon, 2);

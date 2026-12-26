@@ -209,6 +209,7 @@
             <div class="tax-kpi">
               <div class="tax-kpi-label">Estimasi PPh (Sesuai Skema)</div>
               <p class="tax-kpi-value" id="sum-pph">Rp 0,00</p>
+              <div class="small text-muted mt-1" id="sum-pph-note">Skema PPh Tidak Aktif</div>
             </div>
           </div>
         </div>
@@ -366,12 +367,27 @@ $(function () {
       $('#sum-ppn').text(fmtRp(sm.total_ppn_keluaran));
       $('#sum-pph').text(fmtRp(sm.total_pph_estimasi));
 
+      if (st.skema_pph === 'PPH_FINAL_05') {
+        $('#sum-pph-note').text(`${st.pph_tarif}% × Total Omzet (PPh Final UMKM)`);
+      } else if (st.skema_pph === 'PPH_BADAN') {
+        $('#sum-pph-note').text('Tarif Pasal 31E dari Laba Bersih');
+      } else {
+        $('#sum-pph-note').text('Skema PPh Tidak Aktif');
+      }
+
       if (d.pph_badan_detail) {
         const pb = d.pph_badan_detail;
         $('#pb-omzet').text(fmtRp(sm.total_omzet));
         $('#pb-pembelian').text(fmtRp(pb.total_pembelian));
         $('#pb-beban').text(fmtRp(pb.total_beban));
-        $('#pb-laba').text(fmtRp(pb.laba_bersih));
+
+        const labaVal = parseFloat(pb.laba_bersih) || 0;
+        if (labaVal < 0) {
+          $('#pb-laba').removeClass('text-success').addClass('text-danger').text('-' + fmtRp(Math.abs(labaVal)) + ' (Rugi)');
+        } else {
+          $('#pb-laba').removeClass('text-danger').addClass('text-success').text(fmtRp(labaVal));
+        }
+
         $('#pb-total-badan').text(fmtRp(pb.total_pajak_badan));
         $('#pb-pph25').text(fmtRp(pb.angsuran_pph25_bulanan));
         $('#pb-laba11').text(fmtRp(pb.laba_fasilitas_11));

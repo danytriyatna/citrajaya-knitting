@@ -49,32 +49,23 @@ class Mpajak extends Model
 
         $isPkp = ((int)($company->is_pkp ?? 0) === 1);
         $ppnTarif = (float)($company->ppn_tarif ?? 11.00);
-        $rawSkema = (string)($company->skema_pph ?? 'NON_PAJAK');
-        $isPajakAktif = ($rawSkema !== 'NON_PAJAK');
 
         $tahunInt = (int)$tahun;
         $bulanInt = ($bulan !== null && $bulan !== '' && $bulan !== 'all') ? (int)$bulan : null;
 
         // Tentukan skema PPh OTOMATIS berdasarkan total omzet 1 tahun penuh perusahaan tsb:
-        // - Tidak Aktif -> NON_PAJAK
-        // - Aktif & Omzet Tahunan <= 4,8M -> PPH_FINAL_05 (0,5%)
-        // - Aktif & Omzet Tahunan >  4,8M -> PPH_BADAN (Pasal 31E: 11% + 22%)
-        $omzetTahunan = 0.0;
-        if ($isPajakAktif) {
-            $rowOmzetTh = $this->db->table('trans_invoice ti')
-                ->select('COALESCE(SUM(CASE WHEN COALESCE(ti.total, 0) > 0 THEN ti.total ELSE COALESCE(ti.grand_total, 0) END), 0) AS omzet_th', false)
-                ->where('ti.active', 1)
-                ->where('ti.status', 1)
-                ->where('EXTRACT(YEAR FROM ti.tgl_transaksi) =', $tahunInt)
-                ->where('COALESCE(ti.id_perusahaan, 1) =', (int)$idPerusahaan)
-                ->get()->getRow();
-            $omzetTahunan = (float)($rowOmzetTh->omzet_th ?? 0);
-            $skemaPph = ($omzetTahunan <= 4800000000.0) ? 'PPH_FINAL_05' : 'PPH_BADAN';
-            $pphTarif = ($skemaPph === 'PPH_FINAL_05') ? 0.50 : 22.00;
-        } else {
-            $skemaPph = 'NON_PAJAK';
-            $pphTarif = 0.0;
-        }
+        // - Omzet Tahunan <= 4,8M -> PPH_FINAL_05 (PPh Final UMKM 0,5%)
+        // - Omzet Tahunan >  4,8M -> PPH_BADAN (PPh Badan Pasal 31E: 11% + 22%)
+        $rowOmzetTh = $this->db->table('trans_invoice ti')
+            ->select('COALESCE(SUM(CASE WHEN COALESCE(ti.total, 0) > 0 THEN ti.total ELSE COALESCE(ti.grand_total, 0) END), 0) AS omzet_th', false)
+            ->where('ti.active', 1)
+            ->where('ti.status', 1)
+            ->where('EXTRACT(YEAR FROM ti.tgl_transaksi) =', $tahunInt)
+            ->where('COALESCE(ti.id_perusahaan, 1) =', (int)$idPerusahaan)
+            ->get()->getRow();
+        $omzetTahunan = (float)($rowOmzetTh->omzet_th ?? 0);
+        $skemaPph = ($omzetTahunan <= 4800000000.0) ? 'PPH_FINAL_05' : 'PPH_BADAN';
+        $pphTarif = ($skemaPph === 'PPH_FINAL_05') ? 0.50 : 22.00;
 
         // Ambil Sales Invoice Approved milik perusahaan terkait
         $builderInv = $this->db->table('trans_invoice ti');

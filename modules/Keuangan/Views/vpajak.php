@@ -92,12 +92,11 @@
           <table class="table table-bordered table-sm align-middle mb-0">
             <thead class="table-light">
               <tr>
-                <th style="width: 22%;">Perusahaan</th>
-                <th style="width: 20%;">NPWP</th>
-                <th style="width: 14%;">Status PKP</th>
-                <th style="width: 12%;">Tarif PPN (%)</th>
-                <th style="width: 22%;">Pajak Penghasilan (PPh)</th>
-                <th style="width: 10%;" class="text-center">Aksi</th>
+                <th style="width: 28%;">Perusahaan</th>
+                <th style="width: 26%;">NPWP</th>
+                <th style="width: 20%;">Status PKP</th>
+                <th style="width: 14%;">Tarif PPN (%)</th>
+                <th style="width: 12%;" class="text-center">Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -118,13 +117,6 @@
                   </td>
                   <td>
                     <input type="number" step="0.01" class="form-control form-control-sm text-end inp-ppn-tarif" value="<?= number_format((float)($c->ppn_tarif ?? 11), 2, '.', ''); ?>">
-                  </td>
-                  <td>
-                    <select class="form-select form-select-sm inp-skema-pph">
-                      <?php $isPajakOn = (($c->skema_pph ?? 'NON_PAJAK') !== 'NON_PAJAK'); ?>
-                      <option value="NON_PAJAK" <?= !$isPajakOn ? 'selected' : ''; ?>>Tidak Aktif</option>
-                      <option value="AUTO" <?= $isPajakOn ? 'selected' : ''; ?>>Aktif (Otomatis Sesuai Omzet)</option>
-                    </select>
                   </td>
                   <td class="text-center">
                     <button type="button" class="btn btn-sm btn-primary btn-save-setting">Simpan</button>
@@ -203,9 +195,9 @@
           </div>
           <div class="col-md-3">
             <div class="tax-kpi">
-              <div class="tax-kpi-label">Estimasi PPh (Sesuai Skema)</div>
+              <div class="tax-kpi-label" id="sum-pph-title">Estimasi PPh</div>
               <p class="tax-kpi-value" id="sum-pph">Rp 0,00</p>
-              <div class="small text-muted mt-1" id="sum-pph-note">Skema PPh Tidak Aktif</div>
+              <div class="small text-muted mt-1" id="sum-pph-note">-</div>
             </div>
           </div>
         </div>
@@ -318,7 +310,6 @@ $(function () {
       npwp: tr.find('.inp-npwp').val(),
       is_pkp: tr.find('.inp-is-pkp').val(),
       ppn_tarif: tr.find('.inp-ppn-tarif').val(),
-      skema_pph: tr.find('.inp-skema-pph').val(),
     }, function (res) {
       btn.prop('disabled', false);
       if (res.status) {
@@ -359,10 +350,13 @@ $(function () {
       const sm = d.summary;
       const rows = d.rows || [];
 
+      const skemaRedaksi = st.skema_pph === 'PPH_FINAL_05'
+        ? 'PPh Final UMKM (0,5%)'
+        : 'PPh Badan (Pasal 31E: 11% + 22%)';
       const badgeCls = st.is_pkp ? 'badge-pkp' : 'badge-nonpkp';
       $('#badge-status-perusahaan').html(
         `<span class="badge ${badgeCls} px-2 py-1 me-1">${st.status_pkp_label}</span>` +
-        `<span class="badge bg-light text-dark border px-2 py-1">Skema PPh: ${st.skema_pph} (${st.pph_tarif}%)</span>`
+        `<span class="badge bg-light text-dark border px-2 py-1">${skemaRedaksi}</span>`
       );
 
       $('#sum-jml').text(sm.jumlah_invoice);
@@ -371,14 +365,13 @@ $(function () {
       $('#sum-pph').text(fmtRp(sm.total_pph_estimasi));
 
       if (st.skema_pph === 'PPH_FINAL_05') {
-        $('#sum-pph-note').text(`${st.pph_tarif}% × Total Omzet (PPh Final UMKM)`);
+        $('#sum-pph-title').text('Estimasi PPh Final UMKM (0,5%)');
+        $('#sum-pph-note').text('Omzet tahunan ≤ Rp 4,8 Miliar (0,5% × Omzet)');
         $('#pph-badan-panel').addClass('d-none');
-      } else if (st.skema_pph === 'PPH_BADAN') {
-        $('#sum-pph-note').text('Tarif Pasal 31E dari Laba Bersih');
-        $('#pph-badan-panel').removeClass('d-none');
       } else {
-        $('#sum-pph-note').text('Skema PPh Tidak Aktif');
-        $('#pph-badan-panel').addClass('d-none');
+        $('#sum-pph-title').text('Estimasi PPh Badan (Pasal 31E)');
+        $('#sum-pph-note').text('Omzet tahunan > Rp 4,8 Miliar (11% + 22% Laba Bersih)');
+        $('#pph-badan-panel').removeClass('d-none');
       }
 
       if (d.pph_badan_detail) {

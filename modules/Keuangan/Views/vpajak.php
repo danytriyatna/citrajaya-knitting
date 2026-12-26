@@ -92,13 +92,12 @@
           <table class="table table-bordered table-sm align-middle mb-0">
             <thead class="table-light">
               <tr>
-                <th style="width: 20%;">Perusahaan</th>
-                <th style="width: 18%;">NPWP</th>
+                <th style="width: 22%;">Perusahaan</th>
+                <th style="width: 20%;">NPWP</th>
                 <th style="width: 14%;">Status PKP</th>
-                <th style="width: 10%;">Tarif PPN (%)</th>
-                <th style="width: 20%;">Skema PPh</th>
-                <th style="width: 10%;">Tarif PPh (%)</th>
-                <th style="width: 8%;" class="text-center">Aksi</th>
+                <th style="width: 12%;">Tarif PPN (%)</th>
+                <th style="width: 22%;">Pajak Penghasilan (PPh)</th>
+                <th style="width: 10%;" class="text-center">Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -122,13 +121,10 @@
                   </td>
                   <td>
                     <select class="form-select form-select-sm inp-skema-pph">
-                      <option value="NON_PAJAK" <?= (($c->skema_pph ?? 'NON_PAJAK') === 'NON_PAJAK') ? 'selected' : ''; ?>>Tidak Aktif</option>
-                      <option value="PPH_FINAL_05" <?= (($c->skema_pph ?? '') === 'PPH_FINAL_05') ? 'selected' : ''; ?>>PPh Final UMKM (0,5%)</option>
-                      <option value="PPH_BADAN" <?= (($c->skema_pph ?? '') === 'PPH_BADAN') ? 'selected' : ''; ?>>PPh Badan (Laba Rugi)</option>
+                      <?php $isPajakOn = (($c->skema_pph ?? 'NON_PAJAK') !== 'NON_PAJAK'); ?>
+                      <option value="NON_PAJAK" <?= !$isPajakOn ? 'selected' : ''; ?>>Tidak Aktif</option>
+                      <option value="AUTO" <?= $isPajakOn ? 'selected' : ''; ?>>Aktif (Otomatis Sesuai Omzet)</option>
                     </select>
-                  </td>
-                  <td>
-                    <input type="number" step="0.01" class="form-control form-control-sm text-end inp-pph-tarif" value="<?= number_format((float)($c->pph_tarif ?? 0.5), 2, '.', ''); ?>">
                   </td>
                   <td class="text-center">
                     <button type="button" class="btn btn-sm btn-primary btn-save-setting">Simpan</button>
@@ -323,7 +319,6 @@ $(function () {
       is_pkp: tr.find('.inp-is-pkp').val(),
       ppn_tarif: tr.find('.inp-ppn-tarif').val(),
       skema_pph: tr.find('.inp-skema-pph').val(),
-      pph_tarif: tr.find('.inp-pph-tarif').val(),
     }, function (res) {
       btn.prop('disabled', false);
       if (res.status) {

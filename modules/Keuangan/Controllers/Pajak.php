@@ -66,11 +66,10 @@ class Pajak extends BaseController
         $isPkp = ((int)$this->request->getPost('is_pkp') === 1) ? 1 : 0;
         $ppnTarif = (float)($this->request->getPost('ppn_tarif') ?: 11);
         $skemaPph = trim((string)($this->request->getPost('skema_pph') ?: 'NON_PAJAK'));
-        if (!in_array($skemaPph, ['NON_PAJAK', 'PPH_FINAL_05', 'PPH_BADAN'], true)) {
+        if (!in_array($skemaPph, ['NON_PAJAK', 'AUTO', 'PPH_FINAL_05', 'PPH_BADAN'], true)) {
             $skemaPph = 'NON_PAJAK';
         }
-
-        $pphTarif = (float)($this->request->getPost('pph_tarif') ?? 0.5);
+        $pphTarif = ($skemaPph === 'NON_PAJAK') ? 0.00 : 0.50;
         $npwp = trim((string)($this->request->getPost('npwp') ?? ''));
         $catatan = trim((string)($this->request->getPost('catatan_pajak') ?? ''));
 

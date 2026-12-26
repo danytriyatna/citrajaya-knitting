@@ -596,7 +596,7 @@ class Mpajak extends Model
             $rows[] = $item;
         }
 
-        usort($rows, fn($a, $b) => abs($b['selisih']) <=> abs($a['selisih']));
+        usort($rows, fn($a, $b) => strcmp((string)$a['kode_so'], (string)$b['kode_so']));
 
         $cashIn = $dpTotal + $crTotal;
         $selisih = $cashIn - $omzetInvTotal;

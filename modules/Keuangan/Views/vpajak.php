@@ -524,17 +524,18 @@ $(function () {
       $('#sd-selisih').text((sm.selisih >= 0 ? '+' : '-') + fmtRp(Math.abs(sm.selisih)));
 
       const tb = $('#tbl-sd-so tbody').empty();
-      let sumDp = 0, sumCr = 0, sumCash = 0, sumOmz = 0, sumSel = 0;
+      let sumNilaiSo = 0, sumDp = 0, sumCr = 0, sumCash = 0, sumOmz = 0, sumSel = 0;
       if (rows.length === 0) {
         tb.append('<tr><td colspan="10" class="text-center text-muted py-3">Tidak ada selisih per SO pada periode ini.</td></tr>');
       } else {
         rows.forEach((r, i) => {
+          const nSo = parseFloat(r.nilai_so) || 0;
           const dp = parseFloat(r.dp_periode) || 0;
           const cr = parseFloat(r.cr_periode) || 0;
           const cash = parseFloat(r.cash_in) || 0;
           const omz = parseFloat(r.omzet_invoice) || 0;
           const sel = parseFloat(r.selisih) || 0;
-          sumDp += dp; sumCr += cr; sumCash += cash; sumOmz += omz; sumSel += sel;
+          sumNilaiSo += nSo; sumDp += dp; sumCr += cr; sumCash += cash; sumOmz += omz; sumSel += sel;
           const selCls = sel >= 0 ? 'text-primary' : 'text-danger';
           const selTxt = (sel >= 0 ? '+' : '-') + fmtRp(Math.abs(sel));
           tb.append(`
@@ -542,7 +543,7 @@ $(function () {
               <td class="text-center">${i + 1}</td>
               <td class="fw-semibold">${r.kode_so}</td>
               <td>${r.buyer || '-'}</td>
-              <td class="text-end">${fmtRp(r.nilai_so)}</td>
+              <td class="text-end">${fmtRp(nSo)}</td>
               <td class="text-end">${fmtRp(dp)}</td>
               <td class="text-end">${fmtRp(cr)}</td>
               <td class="text-end fw-semibold">${fmtRp(cash)}</td>
@@ -553,6 +554,7 @@ $(function () {
           `);
         });
       }
+      $('#foot-sd-nilai-so').text(fmtRp(sumNilaiSo));
       $('#foot-sd-dp').text(fmtRp(sumDp));
       $('#foot-sd-cr').text(fmtRp(sumCr));
       $('#foot-sd-cash').text(fmtRp(sumCash));
@@ -630,7 +632,8 @@ $(function () {
               <tbody></tbody>
               <tfoot class="table-light fw-bold">
                 <tr>
-                  <td colspan="4" class="text-end">TOTAL SELISIH PER SO</td>
+                  <td colspan="3" class="text-end">TOTAL SELISIH PER SO</td>
+                  <td class="text-end" id="foot-sd-nilai-so">Rp 0,00</td>
                   <td class="text-end" id="foot-sd-dp">Rp 0,00</td>
                   <td class="text-end" id="foot-sd-cr">Rp 0,00</td>
                   <td class="text-end" id="foot-sd-cash">Rp 0,00</td>

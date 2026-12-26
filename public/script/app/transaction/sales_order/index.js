@@ -30,12 +30,90 @@ $(document).ready(function () {
     const inpTglDeadline = $('#tgl_deadline');
     const inpTglDeadlineDua = $('#tgl_deadline_dua');
     const inpKetSalesOrder = $('#ket_sales_order');
-    const inpUangDP = $('#uang_dp');
-    const inpTglDP = $('#tgl_dp');
-    const inpTypeDP = $('#select_type');
-    const inpUangDP2 = $('#uang_dp_2');
-    const inpTglDP2 = $('#tgl_dp_2');
-    const inpTypeDP2 = $('#select_type_2');
+    const dpRekeningOptionsHtml = $('#dp-rekening-template').html() || '<option value=""></option>';
+
+    function updateTotalDp() {
+        let total = 0;
+        $('#tbl-so-dp tbody tr').each(function (idx) {
+            $(this).find('.dp-row-no').text(idx + 1);
+            total += parseFloat($(this).find('.dp-nominal').val()) || 0;
+        });
+        $('#total-dp-display').text('Rp ' + total.toLocaleString('id-ID'));
+    }
+
+    function addDpRow(item = {}) {
+        const nominal = item.nominal !== undefined && item.nominal !== null ? item.nominal : 0;
+        const tglDp = item.tgl_dp ? formatterDate(item.tgl_dp) : '';
+        const typeDp = item.type_dp || '';
+
+        const tr = $(`
+            <tr>
+                <td class="text-center dp-row-no fw-bold">1</td>
+                <td><input type="number" min="0" step="1" class="form-control form-control-sm text-end dp-nominal" value="${nominal}"></td>
+                <td><input type="text" class="form-control form-control-sm dp-tgl datepicker" placeholder="Pilih tgl dp" value="${tglDp}"></td>
+                <td><select class="form-select form-select-sm dp-type">${dpRekeningOptionsHtml}</select></td>
+                <td class="text-center">
+                    <button type="button" class="btn btn-xs btn-danger btn-remove-dp" title="Hapus DP"><i class="fa fa-trash"></i></button>
+                </td>
+            </tr>
+        `);
+
+        $('#tbl-so-dp tbody').append(tr);
+        tr.find('.dp-type').val(typeDp).select2({
+            dropdownParent: isModal,
+            placeholder: '-- Pilih Tipe Bayar --',
+            allowClear: true,
+            width: '100%'
+        });
+        tr.find('.dp-tgl').datepicker({
+            format: 'dd MM yyyy',
+            autoclose: true,
+            todayHighlight: true,
+            language: 'id'
+        });
+        updateTotalDp();
+    }
+
+    function renderDpRows(list) {
+        $('#tbl-so-dp tbody').empty();
+        if (Array.isArray(list) && list.length > 0) {
+            list.forEach(item => addDpRow(item));
+        } else {
+            addDpRow({ nominal: 0, tgl_dp: '', type_dp: '' });
+        }
+    }
+
+    function collectDpRows() {
+        const rows = [];
+        $('#tbl-so-dp tbody tr').each(function (idx) {
+            const nominal = parseFloat($(this).find('.dp-nominal').val()) || 0;
+            const rawTgl = $(this).find('.dp-tgl').val() || '';
+            const tglSql = rawTgl !== '' ? formatLocaleDate(rawTgl) : '';
+            const typeDp = $(this).find('.dp-type').val() || '';
+            if (nominal > 0 || tglSql !== '' || typeDp !== '') {
+                rows.push({
+                    urutan: idx + 1,
+                    nominal: nominal,
+                    tgl_dp: tglSql,
+                    type_dp: typeDp
+                });
+            }
+        });
+        return rows;
+    }
+
+    $(document).on('input change', '#tbl-so-dp .dp-nominal', updateTotalDp);
+    $(document).on('click', '#btn-add-dp', function () {
+        addDpRow({ nominal: 0, tgl_dp: '', type_dp: '' });
+    });
+    $(document).on('click', '.btn-remove-dp', function () {
+        $(this).closest('tr').remove();
+        if ($('#tbl-so-dp tbody tr').length === 0) {
+            addDpRow({ nominal: 0, tgl_dp: '', type_dp: '' });
+        } else {
+            updateTotalDp();
+        }
+    });
     const inpPengiriman = $('#pengiriman');
     let inpPoWarna1 = $('#po_warna1');
     let inpPoWarna2 = $('#po_warna2');
@@ -742,13 +820,8 @@ $(document).ready(function () {
         inprepeat.val(0)
         inpSample.val("").trigger("change")
         setTimeout(() => {
-            inpUangDP.val("0").trigger("change");
-            inpTglDP.val("");
-            inpTypeDP.val("").trigger("change");
-            inpUangDP2.val("0").trigger("change");
-            inpTglDP2.val("");
-            inpTypeDP2.val("").trigger("change");
-        }, 1000);
+            renderDpRows([]);
+        }, 300);
         inpPengiriman.val("0").trigger("change");
         rowDet.hide()
         btnSend.hide()
@@ -862,13 +935,17 @@ $(document).ready(function () {
                         setTimeout(() => {
                             inpSample.attr('value', data.id_sample);
                             inpSample.val(data.id_sample).trigger("change");
-                            inpUangDP.val(data.uang_dp).trigger("change");
-                            inpUangDP2.val(data.uang_dp_2).trigger("change");
                             inpPengiriman.val(data.pengiriman).trigger("change");
-                            inpTglDP.val(data.tgl_dp != null ? formatterDate(data.tgl_dp) : null);
-                            inpTypeDP.val(data.type_dp).trigger("change");
-                            inpTglDP2.val(data.tgl_dp_2 != null ? formatterDate(data.tgl_dp_2) : null);
-                            inpTypeDP2.val(data.type_dp).trigger("change");
+                            let dpArr = Array.isArray(data.dp_list) ? data.dp_list : [];
+                            if (dpArr.length === 0) {
+                                if (parseFloat(data.uang_dp) > 0 || data.tgl_dp) {
+                                    dpArr.push({ nominal: data.uang_dp || 0, tgl_dp: data.tgl_dp, type_dp: data.type_dp });
+                                }
+                                if (parseFloat(data.uang_dp_2) > 0 || data.tgl_dp_2) {
+                                    dpArr.push({ nominal: data.uang_dp_2 || 0, tgl_dp: data.tgl_dp_2, type_dp: data.type_dp_2 });
+                                }
+                            }
+                            renderDpRows(dpArr);
                         }, 1000);
                     }, 2000);
                 }, 1000);
@@ -1150,13 +1227,16 @@ $(document).ready(function () {
             formData.append("tglTransaksi", formatLocaleDate(inpTglTransaksi.val()));
             formData.append("keterangan", inpKetSalesOrder.val());
             formData.append("samples", inpSample.val())
-            formData.append("uang_dp", inpUangDP.val());
-            formData.append("uang_dp_2", inpUangDP2.val());
+            const dpRows = collectDpRows();
+            const totalDp = dpRows.reduce((s, r) => s + (parseFloat(r.nominal) || 0), 0);
+            formData.append("dp_list", JSON.stringify(dpRows));
+            formData.append("uang_dp", totalDp);
+            formData.append("uang_dp_2", 0);
             formData.append("pengiriman", inpPengiriman.val());
-            formData.append("tgl_dp", inpTglDP.val() != '' ? formatLocaleDate(inpTglDP.val()) : '');
-            formData.append("type_dp", inpTypeDP.val());
-            formData.append("tgl_dp_2", inpTglDP2.val() != '' ? formatLocaleDate(inpTglDP2.val()) : '');
-            formData.append("type_dp_2", inpTypeDP2.val());
+            formData.append("tgl_dp", dpRows[0] ? dpRows[0].tgl_dp : '');
+            formData.append("type_dp", dpRows[0] ? dpRows[0].type_dp : '');
+            formData.append("tgl_dp_2", '');
+            formData.append("type_dp_2", '');
             formData.append("style", inpStyle.val());
             formData.append("ref_po", inpRefPo.val());
             formData.append("repeat", inprepeat.val());

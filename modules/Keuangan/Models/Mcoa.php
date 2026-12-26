@@ -238,41 +238,27 @@ class Mcoa extends PrModel
     }
 
     function get_mutasi_export_so($month = null, $year = null, $ref_masuk = null){
-        $builder = $this->db->table("trans_sales_order tso");
-        $builder->select("'Sales Order' as type, tso.type_dp, 
+        $builder = $this->db->table("trans_sales_order_dp dp");
+        $builder->select("'Sales Order' as type, dp.type_dp, 
                         CONCAT('Penerimaan Penjualan', ' - ', rk.nama) AS keterangan, 
                         CONCAT(rr.rekening_no, ' - ', rr.rekening_bank) AS tipe_bayar, 
-                        tso.tgl_dp as tgl_transaksi, tso.kode_sales_order, tso.uang_dp, tso.uang_dp_2, 
-                        tso.tgl_dp_2 as tgl_transaksi_2, 
-                        CONCAT(rr2.rekening_no, ' - ', rr2.rekening_bank) AS tipe_bayar_2");
+                        dp.tgl_dp as tgl_transaksi, tso.kode_sales_order, dp.nominal as uang_dp, 0 as uang_dp_2, 
+                        NULL as tgl_transaksi_2, '' as tipe_bayar_2");
 
-        $builder->join("ref_rekening rr", "rr.id = tso.type_dp", "left");
-        $builder->join("ref_rekening rr2", "rr2.id = tso.type_dp_2", "left");
+        $builder->join("trans_sales_order tso", "tso.id = dp.id_sales_order", "inner");
+        $builder->join("ref_rekening rr", "rr.id = dp.type_dp", "left");
         $builder->join("ref_konsumen rk", "rk.id = tso.id_konsumen", "left");
 
         $builder->where("tso.active", 1);
-
-        // Memulai grouping untuk kondisi OR (agar tidak merusak tso.active)
-        $builder->groupStart();
-            // Kondisi untuk tgl_dp
-            $builder->groupStart();
-                $builder->where('EXTRACT(MONTH FROM tso.tgl_dp)', $month);
-                $builder->where('EXTRACT(YEAR FROM tso.tgl_dp)', $year);
-            $builder->groupEnd();
-
-            // Kondisi OR untuk tgl_dp_2
-            $builder->orGroupStart();
-                $builder->where('EXTRACT(MONTH FROM tso.tgl_dp_2)', $month);
-                $builder->where('EXTRACT(YEAR FROM tso.tgl_dp_2)', $year);
-            $builder->groupEnd();
-        $builder->groupEnd();
+        $builder->where("dp.active", 1);
+        $builder->where("dp.nominal >", 0);
+        $builder->where('EXTRACT(MONTH FROM dp.tgl_dp)', $month);
+        $builder->where('EXTRACT(YEAR FROM dp.tgl_dp)', $year);
         if (!empty($ref_masuk)) {
             $builder->where("rr.coa_id", $ref_masuk);
         }
-        
 
-        $builder->orderBy("tso.tgl_dp ASC");
-        $builder->orderBy("tso.tgl_dp_2 ASC");
+        $builder->orderBy("dp.tgl_dp ASC, dp.id ASC");
         
         $this->_data = $builder->get()->getResult();
         return $this->_data;
@@ -388,39 +374,26 @@ class Mcoa extends PrModel
         $lastDay = date("t", strtotime("$year_to-$month_to-01"));
         $endDate = "$year_to-$month_to-$lastDay";
 
-        $sql1 = "SELECT 
+        $sql = "SELECT 
                     'Sales Order' as type, 
-                    tso.type_dp as id_rek,
+                    dp.type_dp as id_rek,
                     CONCAT('Penerimaan Penjualan', ' - ', rk.nama) AS keterangan, 
                     CONCAT(rr.rekening_no, ' - ', rr.rekening_bank) AS tipe_bayar, 
-                    tso.tgl_dp as tgl_transaksi, 
+                    dp.tgl_dp as tgl_transaksi, 
                     tso.kode_sales_order, 
-                    tso.uang_dp as nominal
-                FROM trans_sales_order tso
-                LEFT JOIN ref_rekening rr ON rr.id = tso.type_dp
+                    dp.nominal as nominal
+                FROM trans_sales_order_dp dp
+                INNER JOIN trans_sales_order tso ON tso.id = dp.id_sales_order
+                LEFT JOIN ref_rekening rr ON rr.id = dp.type_dp
                 LEFT JOIN ref_konsumen rk ON rk.id = tso.id_konsumen
                 WHERE tso.active = 1 
-                AND tso.tgl_dp >= '$startDate' 
-                AND tso.tgl_dp <= '$endDate'
-                AND tso.uang_dp > 0";
+                AND dp.active = 1
+                AND dp.tgl_dp >= '$startDate' 
+                AND dp.tgl_dp <= '$endDate'
+                AND dp.nominal > 0
+                ORDER BY dp.tgl_dp ASC, dp.id ASC";
 
-        $sql2 = "SELECT 
-                    'Sales Order' as type, 
-                    tso.type_dp_2 as id_rek,
-                    CONCAT('Penerimaan Penjualan', ' - ', rk.nama) AS keterangan, 
-                    CONCAT(rr2.rekening_no, ' - ', rr2.rekening_bank) AS tipe_bayar, 
-                    tso.tgl_dp_2 as tgl_transaksi, 
-                    tso.kode_sales_order, 
-                    tso.uang_dp_2 as nominal
-                FROM trans_sales_order tso
-                LEFT JOIN ref_rekening rr2 ON rr2.id = tso.type_dp_2
-                LEFT JOIN ref_konsumen rk ON rk.id = tso.id_konsumen
-                WHERE tso.active = 1 
-                AND tso.tgl_dp_2 >= '$startDate' 
-                AND tso.tgl_dp_2 <= '$endDate'
-                AND tso.uang_dp_2 > 0";
-
-        $query = $this->db->query("$sql1 UNION ALL $sql2 ORDER BY tgl_transaksi ASC");
+        $query = $this->db->query($sql);
         
         return $query->getResult();
     }

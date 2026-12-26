@@ -119,65 +119,37 @@
         </div>
 
         <div class="form-group row">
-          <label class="control-label text-start text-md-end col-md-2 col-form-label" for="uang_dp">DownPayment</label>
-          <div class="col-md-2">
-            <input type="number" name="uang_dp" value="" id="uang_dp" min="0" step="1" pattern="[0-9]*" class="form-control" 
-                 placeholder="[0-9]" data-politespace="" data-politespace-grouplength="3" data-politespace-delimiter="," 
-                 data-politespace-reverse="" data-politespace-decimal-mark=".">
-            <div class="invalid-feedback">
-              DownPayment tidak valid
-            </div>
-          </div>
-          <label class="control-label text-start text-md-end col-md-1 col-form-label" for="tgl_dp">Tgl DP</label>
-          <div class="col-md-2">
-            <input type="text" id="tgl_dp" name="tgl_dp" class="form-control datepicker" placeholder="Pilih tgl dp" value="" required>
-            <div class="invalid-feedback">
-              Tanggal DP tidak valid
-            </div>
-          </div>
-          <label class="control-label text-start text-md-end col-md-1 col-form-label" for="select_type">Tipe</label>
-          <div class="col-md-3">
-            <select id="select_type" name="select_type" class="form-select select2" data-placeholder="-- Pilih Tipe Bayar --" required>
+          <label class="control-label text-start text-md-end col-md-2 col-form-label">DownPayment (DP)</label>
+          <div class="col-md-9">
+            <select id="dp-rekening-template" class="d-none">
               <option value=""></option>
               <?php foreach ($rekening_list as $item) : ?>
                 <option value="<?= $item['id'] ?>"><?= $item['rekening_no']; ?> - <?= $item['rekening_bank']; ?></option>
               <?php endforeach; ?>
-              
             </select>
-            <div class="invalid-feedback">
-              Tipe Bayar tidak valid
-            </div>
-          </div>
-        </div>
-
-        <div class="form-group row">
-          <label class="control-label text-start text-md-end col-md-2 col-form-label" for="uang_dp_2">DownPayment 2</label>
-          <div class="col-md-2">
-            <input type="number" name="uang_dp_2" value="" id="uang_dp_2" min="0" step="1" pattern="[0-9]*" class="form-control" 
-                 placeholder="[0-9]" data-politespace="" data-politespace-grouplength="3" data-politespace-delimiter="," 
-                 data-politespace-reverse="" data-politespace-decimal-mark=".">
-            <div class="invalid-feedback">
-              DownPayment 2 tidak valid
-            </div>
-          </div>
-          <label class="control-label text-start text-md-end col-md-1 col-form-label" for="tgl_dp_2">Tgl DP</label>
-          <div class="col-md-2">
-            <input type="text" id="tgl_dp_2" name="tgl_dp_2" class="form-control datepicker" placeholder="Pilih tgl dp" value="" required>
-            <div class="invalid-feedback">
-              Tanggal DP 2 tidak valid
-            </div>
-          </div>
-          <label class="control-label text-start text-md-end col-md-1 col-form-label" for="select_type_2">Tipe</label>
-          <div class="col-md-3">
-            <select id="select_type_2" name="select_type_2" class="form-select select2" data-placeholder="-- Pilih Tipe Bayar --" required>
-              <option value=""></option>
-              <?php foreach ($rekening_list as $item) : ?>
-                <option value="<?= $item['id'] ?>"><?= $item['rekening_no']; ?> - <?= $item['rekening_bank']; ?></option>
-              <?php endforeach; ?>
-              
-            </select>
-            <div class="invalid-feedback">
-              Tipe Bayar 2 tidak valid
+            <div class="table-responsive border rounded">
+              <table class="table table-sm table-bordered mb-0 align-middle" id="tbl-so-dp">
+                <thead class="table-light">
+                  <tr>
+                    <th style="width: 6%;" class="text-center">#</th>
+                    <th style="width: 26%;">Nominal DP</th>
+                    <th style="width: 24%;">Tgl DP</th>
+                    <th style="width: 34%;">Tipe Bayar / Rekening</th>
+                    <th style="width: 10%;" class="text-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+                <tfoot class="table-light">
+                  <tr>
+                    <td colspan="4" class="text-end fw-bold">Total DP: <span id="total-dp-display" class="text-primary ms-1">Rp 0</span></td>
+                    <td class="text-center">
+                      <button type="button" id="btn-add-dp" class="btn btn-xs btn-success" title="Tambah Termin DP">
+                        <i class="fa fa-plus"></i> DP
+                      </button>
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
             </div>
           </div>
         </div>
@@ -884,5 +856,5 @@
     const deleteButton  = "<?= $delete_access ?>";
     const printButton  = "<?= $print_access ?>";
 </script>
-<script src="script/app/transaction/sales_order/index.js"></script>
+<script src="script/app/transaction/sales_order/index.js?v=<?= time(); ?>"></script>
 <?= $this->endSection('script'); ?>

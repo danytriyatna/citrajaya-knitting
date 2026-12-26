@@ -405,6 +405,13 @@ class SalesOrder extends BaseController
       "uang_dp_2" =>  !empty($results->uang_dp_2) ? $results->uang_dp_2 : 0,
       "tgl_dp_2" => $results->tgl_dp_2,
       "type_dp_2" => $results->type_dp_2,
+      "dp_list" => $this->db->table('trans_sales_order_dp')
+          ->select('id, urutan, nominal, tgl_dp, type_dp, keterangan')
+          ->where('id_sales_order', (int)$id)
+          ->where('active', 1)
+          ->orderBy('urutan', 'ASC')
+          ->orderBy('id', 'ASC')
+          ->get()->getResult(),
       "pengiriman" =>  !empty($results->pengiriman) ? $results->pengiriman : 0,
       "detail" => $detail,
       "key_ukuran" => $dtUkuran
@@ -574,28 +581,58 @@ class SalesOrder extends BaseController
       $build_array['status']  = false;
       return $this->response->setJSON($build_array);
     }
-    $uang_dp = $this->request->getPost('uang_dp');
-    $uang_dp_2 = $this->request->getPost('uang_dp_2');
-    $pengiriman = $this->request->getPost('pengiriman');
-    $tgl_dp = $this->request->getPost('tgl_dp');
-    $type_dp = $this->request->getPost('type_dp');
-    $tgl_dp_2 = $this->request->getPost('tgl_dp_2');
-    $type_dp_2 = $this->request->getPost('type_dp_2');
-    if ($type_dp == 'null' || empty($type_dp)) {
-      $type_dp = null;
-    }
-    if ($type_dp_2 == 'null' || empty($type_dp_2)) {
+    $dpListRaw = $this->request->getPost('dp_list');
+    $dpList = !empty($dpListRaw) ? json_decode($dpListRaw, true) : null;
+    if (is_array($dpList)) {
+      $cleanDpList = [];
+      $totalDpSum = 0.0;
+      foreach ($dpList as $idxDp => $dpRow) {
+        $nom = (float)($dpRow['nominal'] ?? 0);
+        $tglRaw = trim((string)($dpRow['tgl_dp'] ?? ''));
+        $tglVal = ($tglRaw !== '' && strpos($tglRaw, 'undefined') === false) ? $tglRaw : null;
+        $typeRaw = trim((string)($dpRow['type_dp'] ?? ''));
+        $typeVal = ($typeRaw !== '' && $typeRaw !== 'null') ? (int)$typeRaw : null;
+        if ($nom > 0 || $tglVal !== null || $typeVal !== null) {
+          $totalDpSum += $nom;
+          $cleanDpList[] = [
+            'urutan' => count($cleanDpList) + 1,
+            'nominal' => $nom,
+            'tgl_dp' => $tglVal,
+            'type_dp' => $typeVal,
+          ];
+        }
+      }
+      $uang_dp = $totalDpSum;
+      $tgl_dp = $cleanDpList[0]['tgl_dp'] ?? null;
+      $type_dp = $cleanDpList[0]['type_dp'] ?? null;
+      $uang_dp_2 = 0;
+      $tgl_dp_2 = null;
       $type_dp_2 = null;
+    } else {
+      $cleanDpList = null;
+      $uang_dp = $this->request->getPost('uang_dp');
+      $uang_dp_2 = $this->request->getPost('uang_dp_2');
+      $tgl_dp = $this->request->getPost('tgl_dp');
+      $type_dp = $this->request->getPost('type_dp');
+      $tgl_dp_2 = $this->request->getPost('tgl_dp_2');
+      $type_dp_2 = $this->request->getPost('type_dp_2');
+      if ($type_dp == 'null' || empty($type_dp)) {
+        $type_dp = null;
+      }
+      if ($type_dp_2 == 'null' || empty($type_dp_2)) {
+        $type_dp_2 = null;
+      }
+      if (strpos((string)$tgl_dp, 'undefined') !== false || empty($tgl_dp))  {
+        $tgl_dp = null;
+      }
+      if (strpos((string)$tgl_dp_2, 'undefined') !== false || empty($tgl_dp_2))  {
+        $tgl_dp_2 = null;
+      }
     }
+    $pengiriman = $this->request->getPost('pengiriman');
     $style = $this->request->getPost('style');
     $ref_po = $this->request->getPost('ref_po');
     $repeat = $this->request->getPost('repeat');
-    if (strpos($tgl_dp, 'undefined') !== false || empty($tgl_dp))  {
-      $tgl_dp = null;
-    }
-    if (strpos($tgl_dp_2, 'undefined') !== false || empty($tgl_dp_2))  {
-      $tgl_dp_2 = null;
-    }
     if (strpos($tglDeadlineDua, 'undefined') !== false || empty($tglDeadlineDua))  {
       $tglDeadlineDua = null;
     }
@@ -1418,6 +1455,23 @@ class SalesOrder extends BaseController
             }
           }
         }
+      }
+    }
+
+    $savedSoId = !empty($id) ? (int)$id : (int)$hid;
+    if ($savedSoId > 0 && is_array($cleanDpList)) {
+      $this->db->table('trans_sales_order_dp')->where('id_sales_order', $savedSoId)->delete();
+      foreach ($cleanDpList as $dpItem) {
+        $this->db->table('trans_sales_order_dp')->insert([
+          'id_sales_order' => $savedSoId,
+          'urutan' => $dpItem['urutan'],
+          'nominal' => $dpItem['nominal'],
+          'tgl_dp' => $dpItem['tgl_dp'],
+          'type_dp' => $dpItem['type_dp'],
+          'active' => 1,
+          'created_by' => $this->get_userid(),
+          'created_at' => date('Y-m-d H:i:s'),
+        ]);
       }
     }
 

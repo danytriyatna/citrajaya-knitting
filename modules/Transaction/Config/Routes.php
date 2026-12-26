@@ -22,6 +22,7 @@ $routes->group('trans/sales-order', ['namespace' => 'Modules\Transaction\Control
   $routes->post('list', 'SalesOrder::lists');
   $routes->post('save', 'SalesOrder::save');
   $routes->post('save-detail', 'SalesOrder::saveDetail');
+  $routes->post('set-status', 'SalesOrder::set_status');
   $routes->match(['get', 'post'], 'delete/list/(:any)', 'SalesOrder::deleteList/$1');
   $routes->match(['get', 'post'], 'delete/detail/(:any)', 'SalesOrder::deleteDetailList/$1');
   $routes->post('generate', 'SalesOrder::generateQRCode');

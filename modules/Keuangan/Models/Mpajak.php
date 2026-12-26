@@ -53,80 +53,97 @@ class Mpajak extends Model
         $tahunInt = (int)$tahun;
         $bulanInt = ($bulan !== null && $bulan !== '' && $bulan !== 'all') ? (int)$bulan : null;
 
-        // Tentukan skema PPh OTOMATIS berdasarkan total omzet 1 tahun penuh perusahaan tsb:
+        $startDate = $bulanInt !== null
+            ? sprintf('%04d-%02d-01', $tahunInt, $bulanInt)
+            : sprintf('%04d-01-01', $tahunInt);
+        $endDate = $bulanInt !== null
+            ? date('Y-m-t', strtotime($startDate))
+            : sprintf('%04d-12-31', $tahunInt);
+
+        $yearStart = sprintf('%04d-01-01', $tahunInt);
+        $yearEnd = sprintf('%04d-12-31', $tahunInt);
+
+        // Tentukan skema PPh OTOMATIS berdasarkan total uang masuk (Omzet Laba Rugi: DP SO + Customer Receipt) 1 tahun penuh:
         // - Omzet Tahunan <= 4,8M -> PPH_FINAL_05 (PPh Final UMKM 0,5%)
         // - Omzet Tahunan >  4,8M -> PPH_BADAN (PPh Badan Pasal 31E: 11% + 22%)
-        $rowOmzetTh = $this->db->table('trans_invoice ti')
-            ->select('COALESCE(SUM(CASE WHEN COALESCE(ti.total, 0) > 0 THEN ti.total ELSE COALESCE(ti.grand_total, 0) END), 0) AS omzet_th', false)
-            ->where('ti.active', 1)
-            ->where('ti.status', 1)
-            ->where('EXTRACT(YEAR FROM ti.tgl_transaksi) =', $tahunInt)
-            ->where('COALESCE(ti.id_perusahaan, 1) =', (int)$idPerusahaan)
-            ->get()->getRow();
-        $omzetTahunan = (float)($rowOmzetTh->omzet_th ?? 0);
+        $rowYearDp = $this->db->query("
+            SELECT COALESCE(SUM(dp.nominal), 0) AS total_dp
+            FROM trans_sales_order_dp dp
+            INNER JOIN trans_sales_order tso ON tso.id = dp.id_sales_order
+            WHERE tso.active = 1 AND dp.active = 1 AND dp.nominal > 0
+              AND dp.tgl_dp >= ? AND dp.tgl_dp <= ?
+        ", [$yearStart, $yearEnd])->getRow();
+
+        $rowYearCr = $this->db->query("
+            SELECT COALESCE(SUM(tcr.total_bayar), 0) AS total_cr
+            FROM trans_customer_receipt tcr
+            WHERE tcr.active = 1 AND tcr.total_bayar > 0
+              AND tcr.tgl_transaksi >= ? AND tcr.tgl_transaksi <= ?
+        ", [$yearStart, $yearEnd])->getRow();
+
+        $omzetTahunan = (float)($rowYearDp->total_dp ?? 0) + (float)($rowYearCr->total_cr ?? 0);
+        // Catatan: saat ini seluruh penerimaan SO & CR di Laba Rugi adalah milik P1 (id=1)
+        if ((int)$idPerusahaan !== 1) {
+            $omzetTahunan = 0.0;
+        }
         $skemaPph = ($omzetTahunan <= 4800000000.0) ? 'PPH_FINAL_05' : 'PPH_BADAN';
         $pphTarif = ($skemaPph === 'PPH_FINAL_05') ? 0.50 : 22.00;
 
-        // Ambil Sales Invoice Approved milik perusahaan terkait
-        $builderInv = $this->db->table('trans_invoice ti');
-        $builderInv->select("
-            ti.id,
-            ti.kode_invoice,
-            ti.tgl_transaksi,
-            COALESCE(rk.nama, '-') AS nama_buyer,
-            COALESCE(NULLIF(TRIM(rk.npwp), ''), '-') AS npwp_buyer,
-            COALESCE(ti.total, 0) AS dpp,
-            COALESCE(ti.pph_total, 0) AS ppn_tercatat,
-            COALESCE(ti.grand_total, 0) AS grand_total
-        ", false);
-        $builderInv->join('ref_konsumen rk', 'rk.id = ti.id_konsumen', 'left');
-        $builderInv->where('ti.active', 1);
-        $builderInv->where('ti.status', 1);
-        $builderInv->where('EXTRACT(YEAR FROM ti.tgl_transaksi) =', $tahunInt);
-        if ($bulanInt !== null) {
-            $builderInv->where('EXTRACT(MONTH FROM ti.tgl_transaksi) =', $bulanInt);
-        }
-        $builderInv->where('COALESCE(ti.id_perusahaan, 1) =', (int)$idPerusahaan);
-        $builderInv->orderBy('ti.tgl_transaksi', 'ASC');
-        $builderInv->orderBy('ti.id', 'ASC');
+        // Ambil rincian uang masuk periode terpilih (identik 1:1 dgn Rpt_laba_rugi: DP SO + Customer Receipt)
+        $rows = [];
+        if ((int)$idPerusahaan === 1) {
+            $sqlUangMasuk = "
+                SELECT
+                    'DP Sales Order' AS jenis_trx,
+                    dp.tgl_dp AS tgl_transaksi,
+                    tso.kode_sales_order AS kode_transaksi,
+                    COALESCE(rk.nama, '-') AS nama_buyer,
+                    COALESCE(NULLIF(TRIM(rk.npwp), ''), '-') AS npwp_buyer,
+                    COALESCE(CONCAT(rr.rekening_no, ' - ', rr.rekening_bank), '-') AS tipe_bayar,
+                    dp.nominal AS nominal
+                FROM trans_sales_order_dp dp
+                INNER JOIN trans_sales_order tso ON tso.id = dp.id_sales_order
+                LEFT JOIN ref_rekening rr ON rr.id = dp.type_dp
+                LEFT JOIN ref_konsumen rk ON rk.id = tso.id_konsumen
+                WHERE tso.active = 1 AND dp.active = 1 AND dp.nominal > 0
+                  AND dp.tgl_dp >= ? AND dp.tgl_dp <= ?
 
-        $invoices = $builderInv->get()->getResult();
+                UNION ALL
+
+                SELECT
+                    'Customer Receipt' AS jenis_trx,
+                    tcr.tgl_transaksi AS tgl_transaksi,
+                    tcr.kode_cr AS kode_transaksi,
+                    COALESCE(rk.nama, '-') AS nama_buyer,
+                    COALESCE(NULLIF(TRIM(rk.npwp), ''), '-') AS npwp_buyer,
+                    COALESCE(CONCAT(rr.rekening_no, ' - ', rr.rekening_bank), '-') AS tipe_bayar,
+                    tcr.total_bayar AS nominal
+                FROM trans_customer_receipt tcr
+                LEFT JOIN ref_rekening rr ON rr.id = tcr.id_rekening
+                LEFT JOIN ref_konsumen rk ON rk.id = tcr.id_konsumen
+                WHERE tcr.active = 1 AND tcr.total_bayar > 0
+                  AND tcr.tgl_transaksi >= ? AND tcr.tgl_transaksi <= ?
+
+                ORDER BY tgl_transaksi ASC, kode_transaksi ASC
+            ";
+            $rows = $this->db->query($sqlUangMasuk, [$startDate, $endDate, $startDate, $endDate])->getResult();
+        }
 
         $totalOmzet = 0.0;
         $totalPpnKeluaran = 0.0;
         $totalPphEstimasi = 0.0;
 
-        foreach ($invoices as &$inv) {
-            $dpp = (float)$inv->dpp;
-            $ppnTercatat = (float)$inv->ppn_tercatat;
-            $grandTotal = (float)$inv->grand_total;
+        foreach ($rows as &$r) {
+            $nom = (float)($r->nominal ?? 0);
+            $r->dpp = $nom;
+            $r->ppn_estimasi = $isPkp ? round($nom * ($ppnTarif / 100), 2) : 0.0;
+            $r->pph_estimasi = ($skemaPph === 'PPH_FINAL_05') ? round($nom * ($pphTarif / 100), 2) : 0.0;
 
-            // Jika omzet DPP 0 tapi grand_total terisi, fallback ke grand_total
-            if ($dpp <= 0 && $grandTotal > 0) {
-                $dpp = $grandTotal;
-                $inv->dpp = $dpp;
-            }
-
-            // Hitung PPN Keluaran dinamis berdasarkan settingan PKP perusahaan
-            $ppnHitung = 0.0;
-            if ($isPkp) {
-                $ppnHitung = $ppnTercatat > 0 ? $ppnTercatat : round($dpp * ($ppnTarif / 100), 2);
-            }
-
-            // Hitung PPh per transaksi jika skema PPh Final (0.5% dari omzet)
-            $pphBaris = 0.0;
-            if ($skemaPph === 'PPH_FINAL_05') {
-                $pphBaris = round($dpp * ($pphTarif / 100), 2);
-            }
-
-            $inv->ppn_estimasi = $ppnHitung;
-            $inv->pph_estimasi = $pphBaris;
-
-            $totalOmzet += $dpp;
-            $totalPpnKeluaran += $ppnHitung;
-            $totalPphEstimasi += $pphBaris;
+            $totalOmzet += $nom;
+            $totalPpnKeluaran += $r->ppn_estimasi;
+            $totalPphEstimasi += $r->pph_estimasi;
         }
-        unset($inv);
+        unset($r);
 
         // Hitung komponen Biaya Produksi (identik dgn Rpt_laba_rugi: < 2026-08-01 dr PO Pembayaran, >= 2026-08-01 dr BTK Approved),
         // Beban Operasional (trans_akun_det), Laba Bersih, dan Simulasi Pasal 31E.
@@ -140,7 +157,8 @@ class Mpajak extends Model
         $cutoff = '2026-08-01';
         $totalBiayaProduksi = 0.0;
 
-        if ($startDate < $cutoff) {
+        if ((int)$idPerusahaan === 1) {
+            if ($startDate < $cutoff) {
             $poEnd = min($endDate, '2026-07-31');
             $rowPoPay = $this->db->table('trans_po_pembayaran tpp')
                 ->select('COALESCE(SUM(tpp.total_bayar), 0) AS total_bayar', false)
@@ -166,19 +184,23 @@ class Mpajak extends Model
                   AND tbh.tanggal <= ?
             ", [$btkStart, $endDate])->getRow();
             $totalBiayaProduksi += (float)($rowBtk->total_btk ?? 0);
+            }
         }
         $totalPembelian = $totalBiayaProduksi;
 
-        $builderBeban = $this->db->table('trans_akun_det ai');
-        $builderBeban->select('COALESCE(SUM(ai.jumlah), 0) AS total_beban', false);
-        $builderBeban->join('m_coa mc', 'ai.coa_id = mc.id', 'inner');
-        $builderBeban->join('trans_akun ay', 'ai.trans_akun_id = ay.id', 'inner');
-        $builderBeban->where('ay.active', 1);
-        $builderBeban->where('ay.trans_akun_date >=', $startDate);
-        $builderBeban->where('ay.trans_akun_date <=', $endDate);
-        $builderBeban->where('(CAST(mc.kode AS INTEGER) >= 5000 AND MOD(CAST(mc.kode AS INTEGER), 1000) != 0)');
-        $rowBeban = $builderBeban->get()->getRow();
-        $totalBebanKeuangan = (float)($rowBeban->total_beban ?? 0);
+        $totalBebanKeuangan = 0.0;
+        if ((int)$idPerusahaan === 1) {
+            $builderBeban = $this->db->table('trans_akun_det ai');
+            $builderBeban->select('COALESCE(SUM(ai.jumlah), 0) AS total_beban', false);
+            $builderBeban->join('m_coa mc', 'ai.coa_id = mc.id', 'inner');
+            $builderBeban->join('trans_akun ay', 'ai.trans_akun_id = ay.id', 'inner');
+            $builderBeban->where('ay.active', 1);
+            $builderBeban->where('ay.trans_akun_date >=', $startDate);
+            $builderBeban->where('ay.trans_akun_date <=', $endDate);
+            $builderBeban->where('(CAST(mc.kode AS INTEGER) >= 5000 AND MOD(CAST(mc.kode AS INTEGER), 1000) != 0)');
+            $rowBeban = $builderBeban->get()->getRow();
+            $totalBebanKeuangan = (float)($rowBeban->total_beban ?? 0);
+        }
 
         $labaBersih = $totalOmzet - $totalPembelian - $totalBebanKeuangan;
         $labaKenaPajak = max(0.0, $labaBersih);
@@ -232,7 +254,7 @@ class Mpajak extends Model
                 'pph_tarif' => $pphTarif,
             ],
             'summary' => [
-                'jumlah_invoice' => count($invoices),
+                'jumlah_invoice' => count($rows),
                 'total_omzet' => round($totalOmzet, 2),
                 'total_ppn_keluaran' => round($totalPpnKeluaran, 2),
                 'total_pembelian' => round($totalPembelian, 2),
@@ -241,7 +263,7 @@ class Mpajak extends Model
                 'total_pph_estimasi' => round($totalPphEstimasi, 2),
             ],
             'pph_badan_detail' => $pphBadanDetail,
-            'rows' => $invoices,
+            'rows' => $rows,
         ];
     }
 }

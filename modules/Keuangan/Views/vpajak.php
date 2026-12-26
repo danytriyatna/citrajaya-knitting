@@ -526,7 +526,7 @@ $(function () {
       const tb = $('#tbl-sd-so tbody').empty();
       let sumNilaiSo = 0, sumDp = 0, sumCr = 0, sumCash = 0, sumOmz = 0, sumSel = 0;
       if (rows.length === 0) {
-        tb.append('<tr><td colspan="10" class="text-center text-muted py-3">Tidak ada selisih per SO pada periode ini.</td></tr>');
+        tb.append('<tr><td colspan="9" class="text-center text-muted py-3">Tidak ada selisih per SO pada periode ini.</td></tr>');
       } else {
         rows.forEach((r, i) => {
           const nSo = parseFloat(r.nilai_so) || 0;
@@ -549,7 +549,6 @@ $(function () {
               <td class="text-end fw-semibold">${fmtRp(cash)}</td>
               <td class="text-end fw-semibold">${fmtRp(omz)}</td>
               <td class="text-end fw-bold ${selCls}">${selTxt}</td>
-              <td><span class="small text-muted">${r.keterangan || '-'}</span></td>
             </tr>
           `);
         });
@@ -624,9 +623,8 @@ $(function () {
                   <th class="text-end" style="width:11%;">DP</th>
                   <th class="text-end" style="width:11%;">Pelunasan CR</th>
                   <th class="text-end" style="width:11%;">Cash-In (DP+CR)</th>
-                  <th class="text-end" style="width:11%;">Omzet Invoice</th>
-                  <th class="text-end" style="width:11%;">Selisih</th>
-                  <th>Keterangan / No. Invoice</th>
+                  <th class="text-end" style="width:12%;">Omzet Invoice</th>
+                  <th class="text-end" style="width:12%;">Selisih</th>
                 </tr>
               </thead>
               <tbody></tbody>
@@ -639,7 +637,6 @@ $(function () {
                   <td class="text-end" id="foot-sd-cash">Rp 0,00</td>
                   <td class="text-end" id="foot-sd-omz">Rp 0,00</td>
                   <td class="text-end" id="foot-sd-sel">Rp 0,00</td>
-                  <td></td>
                 </tr>
               </tfoot>
             </table>

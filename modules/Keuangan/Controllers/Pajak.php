@@ -134,24 +134,29 @@ class Pajak extends BaseController
         $gets = $sheets->getActiveSheet();
         $gets->setTitle('Rekap Pajak');
 
+        $isPkp = !empty($setting['is_pkp']);
+        $lastCol = $isPkp ? 'H' : 'G';
+
         // Header 3 baris standar enterprise
-        $gets->mergeCells('A1:H1');
+        $gets->mergeCells("A1:{$lastCol}1");
         $gets->setCellValue('A1', 'REKAPITULASI PAJAK PERUSAHAAN (' . $setting['status_pkp_label'] . ' - ' . $setting['skema_pph'] . ')');
         $gets->getStyle('A1')->getFont()->setName('Arial Narrow')->setSize(13)->setBold(true);
         $gets->getStyle('A1')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
-        $gets->mergeCells('A2:H2');
+        $gets->mergeCells("A2:{$lastCol}2");
         $gets->setCellValue('A2', 'PERUSAHAAN : ' . $namaPerusahaan . ' (NPWP: ' . ($company->npwp ?: '-') . ')');
         $gets->getStyle('A2')->getFont()->setName('Arial Narrow')->setSize(11)->setBold(true);
         $gets->getStyle('A2')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
-        $gets->mergeCells('A3:H3');
+        $gets->mergeCells("A3:{$lastCol}3");
         $gets->setCellValue('A3', 'PERIODE : ' . $periodeLabel);
         $gets->getStyle('A3')->getFont()->setName('Arial Narrow')->setSize(10)->setBold(true);
         $gets->getStyle('A3')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
 
-        $headers = ['NO', 'TANGGAL', 'NO INVOICE', 'BUYER', 'NPWP BUYER', 'OMZET / DPP', 'PPN KELUARAN', 'ESTIMASI PPH'];
-        $cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+        $headers = $isPkp
+            ? ['NO', 'TANGGAL', 'NO INVOICE', 'BUYER', 'NPWP BUYER', 'OMZET / DPP', 'PPN KELUARAN', 'ESTIMASI PPH']
+            : ['NO', 'TANGGAL', 'NO INVOICE', 'BUYER', 'NPWP BUYER', 'OMZET / DPP', 'ESTIMASI PPH'];
+        $cols = $isPkp ? ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] : ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
         foreach ($cols as $idx => $col) {
             $gets->setCellValue($col . '4', $headers[$idx]);
             $gets->getStyle($col . '4')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('C5D9F1');
@@ -159,7 +164,7 @@ class Pajak extends BaseController
             $gets->getStyle($col . '4')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
             $gets->getStyle($col . '4')->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
         }
-        $gets->setAutoFilter('A4:H4');
+        $gets->setAutoFilter("A4:{$lastCol}4");
 
         $ix = 5;
         $no = 1;
@@ -169,34 +174,42 @@ class Pajak extends BaseController
                 ->setCellValue('C' . $ix, $r->kode_invoice)
                 ->setCellValue('D' . $ix, $r->nama_buyer)
                 ->setCellValue('E' . $ix, $r->npwp_buyer)
-                ->setCellValue('F' . $ix, (float)$r->dpp)
-                ->setCellValue('G' . $ix, (float)$r->ppn_estimasi)
-                ->setCellValue('H' . $ix, (float)$r->pph_estimasi);
+                ->setCellValue('F' . $ix, (float)$r->dpp);
+            if ($isPkp) {
+                $gets->setCellValue('G' . $ix, (float)$r->ppn_estimasi)
+                    ->setCellValue('H' . $ix, (float)$r->pph_estimasi);
+            } else {
+                $gets->setCellValue('G' . $ix, (float)$r->pph_estimasi);
+            }
 
-            $gets->getStyle("F{$ix}:H{$ix}")->getNumberFormat()->setFormatCode('#,##0.00');
-            $gets->getStyle("A{$ix}:H{$ix}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
+            $gets->getStyle("F{$ix}:{$lastCol}{$ix}")->getNumberFormat()->setFormatCode('#,##0.00');
+            $gets->getStyle("A{$ix}:{$lastCol}{$ix}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
             $ix++;
         }
 
         $gets->mergeCells("A{$ix}:E{$ix}");
         $gets->setCellValue("A{$ix}", 'TOTAL');
         $gets->setCellValue("F{$ix}", $summary['total_omzet']);
-        $gets->setCellValue("G{$ix}", $summary['total_ppn_keluaran']);
-        $gets->setCellValue("H{$ix}", $summary['total_pph_estimasi']);
-        $gets->getStyle("A{$ix}:H{$ix}")->getFont()->setBold(true);
-        $gets->getStyle("A{$ix}:H{$ix}")->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('C5D9F1');
-        $gets->getStyle("F{$ix}:H{$ix}")->getNumberFormat()->setFormatCode('#,##0.00');
-        $gets->getStyle("A{$ix}:H{$ix}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
+        if ($isPkp) {
+            $gets->setCellValue("G{$ix}", $summary['total_ppn_keluaran']);
+            $gets->setCellValue("H{$ix}", $summary['total_pph_estimasi']);
+        } else {
+            $gets->setCellValue("G{$ix}", $summary['total_pph_estimasi']);
+        }
+        $gets->getStyle("A{$ix}:{$lastCol}{$ix}")->getFont()->setBold(true);
+        $gets->getStyle("A{$ix}:{$lastCol}{$ix}")->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('C5D9F1');
+        $gets->getStyle("F{$ix}:{$lastCol}{$ix}")->getNumberFormat()->setFormatCode('#,##0.00');
+        $gets->getStyle("A{$ix}:{$lastCol}{$ix}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
 
         // Blok Ringkasan Laba Rugi (dan Rincian PPh Badan hanya jika skema aktif = PPH_BADAN)
         if (!empty($res['pph_badan_detail'])) {
             $pb = $res['pph_badan_detail'];
             $rx = $ix + 2;
-            $gets->mergeCells("A{$rx}:H{$rx}");
+            $gets->mergeCells("A{$rx}:{$lastCol}{$rx}");
             $gets->setCellValue("A{$rx}", $setting['skema_pph'] === 'PPH_BADAN' ? 'RINGKASAN LABA RUGI & PERHITUNGAN PPH BADAN (PASAL 31E)' : 'RINGKASAN LABA RUGI PERUSAHAAN');
             $gets->getStyle("A{$rx}")->getFont()->setName('Arial Narrow')->setSize(11)->setBold(true);
-            $gets->getStyle("A{$rx}:H{$rx}")->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('C5D9F1');
-            $gets->getStyle("A{$rx}:H{$rx}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
+            $gets->getStyle("A{$rx}:{$lastCol}{$rx}")->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('C5D9F1');
+            $gets->getStyle("A{$rx}:{$lastCol}{$rx}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
 
             $ringkasanRows = [
                 ['Total Omzet / Penjualan (DPP)', $summary['total_omzet']],
@@ -215,11 +228,11 @@ class Pajak extends BaseController
             foreach ($ringkasanRows as $rInfo) {
                 $rx++;
                 $gets->mergeCells("A{$rx}:E{$rx}");
-                $gets->mergeCells("F{$rx}:H{$rx}");
+                $gets->mergeCells("F{$rx}:{$lastCol}{$rx}");
                 $gets->setCellValue("A{$rx}", $rInfo[0]);
                 $gets->setCellValue("F{$rx}", $rInfo[1]);
                 $gets->getStyle("F{$rx}")->getNumberFormat()->setFormatCode('#,##0.00');
-                $gets->getStyle("A{$rx}:H{$rx}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
+                $gets->getStyle("A{$rx}:{$lastCol}{$rx}")->getBorders()->getAllBorders()->setBorderStyle(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN);
             }
         }
 

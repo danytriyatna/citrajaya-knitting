@@ -176,25 +176,25 @@
         </div>
 
         <div class="row g-2 mb-3" id="summary-box">
-          <div class="col-md-3">
+          <div class="col-md-4 kpi-main">
             <div class="tax-kpi">
               <div class="tax-kpi-label">Jumlah Invoice (Approved)</div>
               <p class="tax-kpi-value" id="sum-jml">0</p>
             </div>
           </div>
-          <div class="col-md-3">
+          <div class="col-md-4 kpi-main">
             <div class="tax-kpi">
               <div class="tax-kpi-label">Total Omzet / DPP</div>
               <p class="tax-kpi-value" id="sum-omzet">Rp 0,00</p>
             </div>
           </div>
-          <div class="col-md-3">
+          <div class="col-md-3 d-none" id="kpi-ppn-box">
             <div class="tax-kpi">
               <div class="tax-kpi-label">PPN Keluaran</div>
               <p class="tax-kpi-value" id="sum-ppn">Rp 0,00</p>
             </div>
           </div>
-          <div class="col-md-3">
+          <div class="col-md-4 kpi-main">
             <div class="tax-kpi">
               <div class="tax-kpi-label" id="sum-pph-title">Estimasi PPh</div>
               <p class="tax-kpi-value" id="sum-pph">Rp 0,00</p>
@@ -259,7 +259,7 @@
                 <th>Buyer</th>
                 <th style="width: 16%;">NPWP Buyer</th>
                 <th style="width: 14%;" class="text-end">Omzet / DPP</th>
-                <th style="width: 12%;" class="text-end">PPN Keluaran</th>
+                <th style="width: 12%;" class="text-end col-ppn d-none">PPN Keluaran</th>
                 <th style="width: 12%;" class="text-end">Estimasi PPh</th>
               </tr>
             </thead>
@@ -272,7 +272,7 @@
               <tr>
                 <td colspan="5" class="text-end">TOTAL</td>
                 <td class="text-end" id="foot-omzet">Rp 0,00</td>
-                <td class="text-end" id="foot-ppn">Rp 0,00</td>
+                <td class="text-end col-ppn d-none" id="foot-ppn">Rp 0,00</td>
                 <td class="text-end" id="foot-pph">Rp 0,00</td>
               </tr>
             </tfoot>
@@ -377,6 +377,16 @@ $(function () {
       $('#sum-ppn').text(fmtRp(sm.total_ppn_keluaran));
       $('#sum-pph').text(fmtRp(sm.total_pph_estimasi));
 
+      if (st.is_pkp) {
+        $('.kpi-main').removeClass('col-md-4').addClass('col-md-3');
+        $('#kpi-ppn-box').removeClass('d-none');
+        $('.col-ppn').removeClass('d-none');
+      } else {
+        $('.kpi-main').removeClass('col-md-3').addClass('col-md-4');
+        $('#kpi-ppn-box').addClass('d-none');
+        $('.col-ppn').addClass('d-none');
+      }
+
       if (st.skema_pph === 'PPH_FINAL_05') {
         $('#sum-pph-title').text('Estimasi PPh Final UMKM (0,5%)');
         $('#sum-pph-note').text('Omzet tahunan ≤ Rp 4,8 Miliar (0,5% × Omzet)');
@@ -412,8 +422,10 @@ $(function () {
       tbody.empty();
 
       let sumPphBaris = 0;
+      const ppnColCls = st.is_pkp ? 'text-end col-ppn' : 'text-end col-ppn d-none';
+      const emptyColspan = st.is_pkp ? 8 : 7;
       if (rows.length === 0) {
-        tbody.append('<tr><td colspan="8" class="text-center text-muted py-3">Tidak ada data invoice Approved pada periode ini.</td></tr>');
+        tbody.append(`<tr><td colspan="${emptyColspan}" class="text-center text-muted py-3">Tidak ada data invoice Approved pada periode ini.</td></tr>`);
       } else {
         rows.forEach((r, i) => {
           sumPphBaris += (parseFloat(r.pph_estimasi) || 0);
@@ -425,7 +437,7 @@ $(function () {
               <td>${r.nama_buyer || '-'}</td>
               <td>${r.npwp_buyer || '-'}</td>
               <td class="text-end">${fmtRp(r.dpp)}</td>
-              <td class="text-end">${fmtRp(r.ppn_estimasi)}</td>
+              <td class="${ppnColCls}">${fmtRp(r.ppn_estimasi)}</td>
               <td class="text-end">${fmtRp(r.pph_estimasi)}</td>
             </tr>
           `);

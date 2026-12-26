@@ -279,6 +279,14 @@
                 <td colspan="8" class="text-center text-muted py-3">Memuat data laporan pajak...</td>
               </tr>
             </tbody>
+            <tfoot class="table-light fw-bold" id="tbl-pajak-foot">
+              <tr>
+                <td colspan="5" class="text-end">TOTAL</td>
+                <td class="text-end" id="foot-omzet">Rp 0,00</td>
+                <td class="text-end" id="foot-ppn">Rp 0,00</td>
+                <td class="text-end" id="foot-pph">Rp 0,00</td>
+              </tr>
+            </tfoot>
           </table>
         </div>
       </div>
@@ -399,10 +407,12 @@ $(function () {
       const tbody = $('#tbl-pajak-preview tbody');
       tbody.empty();
 
+      let sumPphBaris = 0;
       if (rows.length === 0) {
         tbody.append('<tr><td colspan="8" class="text-center text-muted py-3">Tidak ada data invoice Approved pada periode ini.</td></tr>');
       } else {
         rows.forEach((r, i) => {
+          sumPphBaris += (parseFloat(r.pph_estimasi) || 0);
           tbody.append(`
             <tr>
               <td class="text-center">${i + 1}</td>
@@ -417,6 +427,10 @@ $(function () {
           `);
         });
       }
+
+      $('#foot-omzet').text(fmtRp(sm.total_omzet));
+      $('#foot-ppn').text(fmtRp(sm.total_ppn_keluaran));
+      $('#foot-pph').text(fmtRp(st.skema_pph === 'PPH_BADAN' ? sm.total_pph_estimasi : sumPphBaris));
 
       if (showToast) {
         toastr.success(`Laporan pajak diperbarui (${sm.jumlah_invoice} invoice).`);

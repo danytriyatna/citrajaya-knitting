@@ -229,7 +229,10 @@
               </div>
               <div class="tax-metric-row bg-light">
                 <span class="tax-metric-label small text-muted">Selisih Beda Waktu / Uang Muka (Non-Objek PPh)</span>
-                <span class="tax-metric-val small text-muted" id="pb-selisih-cashin">Rp 0,00</span>
+                <span class="tax-metric-val small text-muted">
+                  <span id="pb-selisih-cashin">Rp 0,00</span>
+                  <button type="button" id="btn-detail-selisih" class="btn btn-sm btn-outline-secondary ms-2 py-0 px-2" style="font-size:11px;">Detail</button>
+                </span>
               </div>
             </div>
           </div>
@@ -488,7 +491,160 @@ $(function () {
   });
 
   loadPreview(false);
+
+  $('#btn-detail-selisih').on('click', function () {
+    const idPerusahaan = $('#filter_perusahaan').val();
+    const tahun = $('#filter_tahun').val();
+    const bulan = $('#filter_bulan').val();
+
+    $('#selisih-loading').removeClass('d-none');
+    $('#selisih-content').addClass('d-none');
+    const modalEl = document.getElementById('modalDetailSelisih');
+    const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+    modal.show();
+
+    $.post('<?= base_url('keuangan/pajak/selisih-detail'); ?>', {
+      id_perusahaan: idPerusahaan,
+      tahun: tahun,
+      bulan: bulan,
+    }, function (res) {
+      $('#selisih-loading').addClass('d-none');
+      if (!res.status || !res.data) {
+        toastr.error(res.message || 'Gagal memuat rincian selisih.');
+        return;
+      }
+
+      const d = res.data;
+      const sm = d.summary;
+      const rows = d.rows || [];
+      $('#sd-omzet').text(fmtRp(sm.omzet_invoice));
+      $('#sd-dp').text(fmtRp(sm.dp_periode));
+      $('#sd-cr').text(fmtRp(sm.cr_periode));
+      $('#sd-cashin').text(fmtRp(sm.cash_in));
+      $('#sd-selisih').text((sm.selisih >= 0 ? '+' : '-') + fmtRp(Math.abs(sm.selisih)));
+
+      const tb = $('#tbl-sd-so tbody').empty();
+      let sumDp = 0, sumCr = 0, sumCash = 0, sumOmz = 0, sumSel = 0;
+      if (rows.length === 0) {
+        tb.append('<tr><td colspan="10" class="text-center text-muted py-3">Tidak ada selisih per SO pada periode ini.</td></tr>');
+      } else {
+        rows.forEach((r, i) => {
+          const dp = parseFloat(r.dp_periode) || 0;
+          const cr = parseFloat(r.cr_periode) || 0;
+          const cash = parseFloat(r.cash_in) || 0;
+          const omz = parseFloat(r.omzet_invoice) || 0;
+          const sel = parseFloat(r.selisih) || 0;
+          sumDp += dp; sumCr += cr; sumCash += cash; sumOmz += omz; sumSel += sel;
+          const selCls = sel >= 0 ? 'text-primary' : 'text-danger';
+          const selTxt = (sel >= 0 ? '+' : '-') + fmtRp(Math.abs(sel));
+          tb.append(`
+            <tr>
+              <td class="text-center">${i + 1}</td>
+              <td class="fw-semibold">${r.kode_so}</td>
+              <td>${r.buyer || '-'}</td>
+              <td class="text-end">${fmtRp(r.nilai_so)}</td>
+              <td class="text-end">${fmtRp(dp)}</td>
+              <td class="text-end">${fmtRp(cr)}</td>
+              <td class="text-end fw-semibold">${fmtRp(cash)}</td>
+              <td class="text-end fw-semibold">${fmtRp(omz)}</td>
+              <td class="text-end fw-bold ${selCls}">${selTxt}</td>
+              <td><span class="small text-muted">${r.keterangan || '-'}</span></td>
+            </tr>
+          `);
+        });
+      }
+      $('#foot-sd-dp').text(fmtRp(sumDp));
+      $('#foot-sd-cr').text(fmtRp(sumCr));
+      $('#foot-sd-cash').text(fmtRp(sumCash));
+      $('#foot-sd-omz').text(fmtRp(sumOmz));
+      $('#foot-sd-sel').text((sumSel >= 0 ? '+' : '-') + fmtRp(Math.abs(sumSel)));
+
+      $('#selisih-content').removeClass('d-none');
+    }, 'json').fail(function () {
+      $('#selisih-loading').addClass('d-none');
+      toastr.error('Terjadi kesalahan saat memuat rincian selisih.');
+    });
+  });
 });
 </script>
+
+<div class="modal fade" id="modalDetailSelisih" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable" style="max-width:92%;">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">Rincian Selisih Omzet Pajak vs Cash-In per Nomor SO</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div id="selisih-loading" class="text-center py-4 text-muted">Memuat rincian selisih...</div>
+        <div id="selisih-content" class="d-none">
+          <div class="row g-2 mb-3">
+            <div class="col-md-2">
+              <div class="tax-kpi h-100">
+                <div class="tax-kpi-label">Total DP (Periode)</div>
+                <div class="fw-bold" id="sd-dp">Rp 0,00</div>
+              </div>
+            </div>
+            <div class="col-md-2">
+              <div class="tax-kpi h-100">
+                <div class="tax-kpi-label">Total CR (Periode)</div>
+                <div class="fw-bold" id="sd-cr">Rp 0,00</div>
+              </div>
+            </div>
+            <div class="col-md-3">
+              <div class="tax-kpi h-100">
+                <div class="tax-kpi-label">Total Cash-In (DP + CR)</div>
+                <div class="fw-bold" id="sd-cashin">Rp 0,00</div>
+              </div>
+            </div>
+            <div class="col-md-3">
+              <div class="tax-kpi h-100">
+                <div class="tax-kpi-label">Total Omzet (Invoice Approved)</div>
+                <div class="fw-bold" id="sd-omzet">Rp 0,00</div>
+              </div>
+            </div>
+            <div class="col-md-2">
+              <div class="tax-kpi h-100 bg-light">
+                <div class="tax-kpi-label">Selisih (Cash-In − Omzet)</div>
+                <div class="fw-bold" id="sd-selisih">Rp 0,00</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table table-bordered table-sm table-hover mb-0" id="tbl-sd-so">
+              <thead class="table-light">
+                <tr>
+                  <th class="text-center" style="width:4%;">No</th>
+                  <th style="width:12%;">No. SO</th>
+                  <th style="width:13%;">Buyer</th>
+                  <th class="text-end" style="width:11%;">Nilai SO</th>
+                  <th class="text-end" style="width:11%;">DP</th>
+                  <th class="text-end" style="width:11%;">Pelunasan CR</th>
+                  <th class="text-end" style="width:11%;">Cash-In (DP+CR)</th>
+                  <th class="text-end" style="width:11%;">Omzet Invoice</th>
+                  <th class="text-end" style="width:11%;">Selisih</th>
+                  <th>Keterangan / No. Invoice</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+              <tfoot class="table-light fw-bold">
+                <tr>
+                  <td colspan="4" class="text-end">TOTAL SELISIH PER SO</td>
+                  <td class="text-end" id="foot-sd-dp">Rp 0,00</td>
+                  <td class="text-end" id="foot-sd-cr">Rp 0,00</td>
+                  <td class="text-end" id="foot-sd-cash">Rp 0,00</td>
+                  <td class="text-end" id="foot-sd-omz">Rp 0,00</td>
+                  <td class="text-end" id="foot-sd-sel">Rp 0,00</td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 <?= $this->endSection('script'); ?>
 <?= $this->endSection('content'); ?>

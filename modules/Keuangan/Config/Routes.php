@@ -64,6 +64,7 @@ $routes->group('keuangan/pajak', ['namespace' => '\Modules\Keuangan\Controllers\
     $routes->get('/', '\Modules\Keuangan\Controllers\Pajak');
     $routes->post('save-setting', '\Modules\Keuangan\Controllers\Pajak::saveSetting');
     $routes->post('preview', '\Modules\Keuangan\Controllers\Pajak::preview');
+    $routes->post('selisih-detail', '\Modules\Keuangan\Controllers\Pajak::selisihDetail');
     $routes->get('export-excel/(:any)/(:any)/(:any)', '\Modules\Keuangan\Controllers\Pajak::exportExcel/$1/$2/$3');
 });
 

@@ -271,4 +271,265 @@ class Mpajak extends Model
             'rows' => $rows,
         ];
     }
+
+    public function getSelisihDetail(int $idPerusahaan, int $tahun, $bulan = 'all'): array
+    {
+        $tahunInt = (int)$tahun;
+        $bulanInt = ($bulan !== null && $bulan !== '' && $bulan !== 'all') ? (int)$bulan : null;
+
+        $startDate = $bulanInt !== null
+            ? sprintf('%04d-%02d-01', $tahunInt, $bulanInt)
+            : sprintf('%04d-01-01', $tahunInt);
+        $endDate = $bulanInt !== null
+            ? date('Y-m-t', strtotime($startDate))
+            : sprintf('%04d-12-31', $tahunInt);
+
+        $soMap = [];
+        $ensureSo = function (string $key, string $kodeSo, string $buyer, float $nilaiSo = 0.0) use (&$soMap) {
+            if (!isset($soMap[$key])) {
+                $soMap[$key] = [
+                    'kode_so' => $kodeSo,
+                    'buyer' => $buyer,
+                    'nilai_so' => $nilaiSo,
+                    'dp_periode' => 0.0,
+                    'cr_periode' => 0.0,
+                    'cash_in' => 0.0,
+                    'omzet_invoice' => 0.0,
+                    'selisih' => 0.0,
+                    'invoices' => [],
+                    'notes' => [],
+                ];
+            }
+        };
+
+        // 1. Invoice Approved periode ini -> alokasikan omzet ke masing-masing SO (id_ref)
+        $invRows = $this->db->query("
+            SELECT ti.id, ti.kode_invoice, ti.tgl_transaksi,
+                   COALESCE(rk.nama, '-') AS buyer,
+                   (CASE WHEN COALESCE(ti.total, 0) > 0 THEN ti.total ELSE COALESCE(ti.grand_total, 0) END) AS omzet
+            FROM trans_invoice ti
+            LEFT JOIN ref_konsumen rk ON rk.id = ti.id_konsumen
+            WHERE ti.active = 1 AND ti.status = 1
+              AND ti.tgl_transaksi >= ? AND ti.tgl_transaksi <= ?
+              AND COALESCE(ti.id_perusahaan, 1) = ?
+            ORDER BY ti.tgl_transaksi ASC, ti.id ASC
+        ", [$startDate, $endDate, $idPerusahaan])->getResult();
+
+        $invIds = array_map(fn($r) => (int)$r->id, $invRows);
+        $invDetailMap = [];
+        if (!empty($invIds)) {
+            $idList = implode(',', $invIds);
+            $detRows = $this->db->query("
+                SELECT tid.id_invoice, tid.id_ref, tid.tipe_id,
+                       COALESCE(NULLIF(tid.total, 0), tid.grand_total, 0) AS det_amt,
+                       tso.kode_sales_order,
+                       COALESCE(rk.nama, '-') AS so_buyer,
+                       COALESCE((SELECT SUM(qty * harga_satuan) FROM trans_sales_order_ukuran WHERE id_sales_order = tso.id), 0) + COALESCE(tso.pengiriman, 0) AS nilai_so
+                FROM trans_invoice_detail tid
+                LEFT JOIN trans_sales_order tso ON tso.id = tid.id_ref AND tid.tipe_id = 2
+                LEFT JOIN ref_konsumen rk ON rk.id = tso.id_konsumen
+                WHERE tid.id_invoice IN ({$idList})
+            ")->getResult();
+            foreach ($detRows as $dr) {
+                $invDetailMap[(int)$dr->id_invoice][] = $dr;
+            }
+        }
+
+        $omzetInvTotal = 0.0;
+        foreach ($invRows as $ir) {
+            $omz = (float)$ir->omzet;
+            $omzetInvTotal += $omz;
+            $dets = $invDetailMap[(int)$ir->id] ?? [];
+            if (empty($dets)) {
+                $key = 'INV_' . $ir->id;
+                $ensureSo($key, $ir->kode_invoice . ' (Non-SO)', $ir->buyer, 0.0);
+                $soMap[$key]['omzet_invoice'] += $omz;
+                $soMap[$key]['invoices'][$ir->kode_invoice] = $ir->kode_invoice;
+            } else {
+                $sumDet = array_sum(array_map(fn($d) => (float)$d->det_amt, $dets));
+                $allocated = 0.0;
+                $lastIdx = count($dets) - 1;
+                foreach ($dets as $idx => $d) {
+                    $key = ((int)$d->tipe_id === 2 && !empty($d->kode_sales_order))
+                        ? ('SO_' . (int)$d->id_ref)
+                        : ('REF_' . (int)$d->tipe_id . '_' . (int)$d->id_ref);
+                    $kode = ((int)$d->tipe_id === 2 && !empty($d->kode_sales_order))
+                        ? $d->kode_sales_order
+                        : ($ir->kode_invoice . ' (Sample/Ref)');
+                    $buyer = !empty($d->so_buyer) && $d->so_buyer !== '-' ? $d->so_buyer : $ir->buyer;
+                    $ensureSo($key, $kode, $buyer, (float)($d->nilai_so ?? 0));
+
+                    if ($idx === $lastIdx) {
+                        $portion = round($omz - $allocated, 2);
+                    } else {
+                        $portion = ($sumDet > 0) ? round($omz * ((float)$d->det_amt / $sumDet), 2) : ($idx === 0 ? $omz : 0.0);
+                        $allocated += $portion;
+                    }
+                    $soMap[$key]['omzet_invoice'] += $portion;
+                    $soMap[$key]['invoices'][$ir->kode_invoice] = $ir->kode_invoice;
+                }
+            }
+        }
+
+        $dpTotal = 0.0;
+        $crTotal = 0.0;
+
+        if ($idPerusahaan === 1) {
+            // 2. DP SO periode ini per SO
+            $dpRows = $this->db->query("
+                SELECT tso.id AS id_so, tso.kode_sales_order,
+                       COALESCE(rk.nama, '-') AS buyer,
+                       COALESCE((SELECT SUM(qty * harga_satuan) FROM trans_sales_order_ukuran WHERE id_sales_order = tso.id), 0) + COALESCE(tso.pengiriman, 0) AS nilai_so,
+                       SUM(dp.nominal) AS total_dp,
+                       COALESCE((
+                           SELECT STRING_AGG(DISTINCT ti.kode_invoice || CASE WHEN ti.status = 0 THEN ' (Draft)' ELSE '' END, ', ')
+                           FROM trans_invoice_detail tid
+                           INNER JOIN trans_invoice ti ON ti.id = tid.id_invoice
+                           WHERE tid.id_ref = tso.id AND tid.tipe_id = 2 AND ti.active = 1
+                       ), 'Belum ada invoice') AS status_inv
+                FROM trans_sales_order_dp dp
+                INNER JOIN trans_sales_order tso ON tso.id = dp.id_sales_order
+                LEFT JOIN ref_konsumen rk ON rk.id = tso.id_konsumen
+                WHERE tso.active = 1 AND dp.active = 1 AND dp.nominal > 0
+                  AND dp.tgl_dp >= ? AND dp.tgl_dp <= ?
+                GROUP BY tso.id, tso.kode_sales_order, rk.nama, tso.pengiriman
+            ", [$startDate, $endDate])->getResult();
+
+            foreach ($dpRows as $dr) {
+                $dpAmt = (float)$dr->total_dp;
+                $dpTotal += $dpAmt;
+                $key = 'SO_' . (int)$dr->id_so;
+                $ensureSo($key, $dr->kode_sales_order, $dr->buyer, (float)$dr->nilai_so);
+                $soMap[$key]['dp_periode'] += $dpAmt;
+                if (!empty($dr->status_inv) && $dr->status_inv !== 'Belum ada invoice') {
+                    $soMap[$key]['notes'][$dr->status_inv] = $dr->status_inv;
+                }
+            }
+
+            // 3. CR periode ini -> alokasikan ke masing-masing SO melalui invoice detail
+            $crHeaderRow = $this->db->query("
+                SELECT COALESCE(SUM(tcr.total_bayar), 0) AS total_cr
+                FROM trans_customer_receipt tcr
+                WHERE tcr.active = 1 AND tcr.total_bayar > 0
+                  AND tcr.tgl_transaksi >= ? AND tcr.tgl_transaksi <= ?
+            ", [$startDate, $endDate])->getRow();
+            $crTotal = (float)($crHeaderRow->total_cr ?? 0);
+
+            $crDetRows = $this->db->query("
+                SELECT crd.id_invoice, SUM(crd.pay_item) AS bayar,
+                       ti.kode_invoice, ti.tgl_transaksi AS tgl_inv, ti.status AS inv_status,
+                       COALESCE(rk.nama, '-') AS buyer
+                FROM trans_customer_receipt_detail crd
+                INNER JOIN trans_customer_receipt tcr ON tcr.id = crd.id_cr
+                INNER JOIN trans_invoice ti ON ti.id = crd.id_invoice
+                LEFT JOIN ref_konsumen rk ON rk.id = tcr.id_konsumen
+                WHERE tcr.active = 1 AND tcr.total_bayar > 0 AND crd.pay_item > 0
+                  AND tcr.tgl_transaksi >= ? AND tcr.tgl_transaksi <= ?
+                GROUP BY crd.id_invoice, ti.kode_invoice, ti.tgl_transaksi, ti.status, rk.nama
+            ", [$startDate, $endDate])->getResult();
+
+            $crInvIds = array_map(fn($r) => (int)$r->id_invoice, $crDetRows);
+            $crInvDetMap = [];
+            if (!empty($crInvIds)) {
+                $crIdList = implode(',', $crInvIds);
+                $detRows2 = $this->db->query("
+                    SELECT tid.id_invoice, tid.id_ref, tid.tipe_id,
+                           COALESCE(NULLIF(tid.total, 0), tid.grand_total, 0) AS det_amt,
+                           tso.kode_sales_order,
+                           COALESCE(rk.nama, '-') AS so_buyer,
+                           COALESCE((SELECT SUM(qty * harga_satuan) FROM trans_sales_order_ukuran WHERE id_sales_order = tso.id), 0) + COALESCE(tso.pengiriman, 0) AS nilai_so
+                    FROM trans_invoice_detail tid
+                    LEFT JOIN trans_sales_order tso ON tso.id = tid.id_ref AND tid.tipe_id = 2
+                    LEFT JOIN ref_konsumen rk ON rk.id = tso.id_konsumen
+                    WHERE tid.id_invoice IN ({$crIdList})
+                ")->getResult();
+                foreach ($detRows2 as $dr) {
+                    $crInvDetMap[(int)$dr->id_invoice][] = $dr;
+                }
+            }
+
+            $crDetailAllocatedTotal = 0.0;
+            foreach ($crDetRows as $cr) {
+                $pay = (float)$cr->bayar;
+                $crDetailAllocatedTotal += $pay;
+                $dets = $crInvDetMap[(int)$cr->id_invoice] ?? [];
+                $isInPeriodInv = ($cr->tgl_inv >= $startDate && $cr->tgl_inv <= $endDate && (int)$cr->inv_status === 1);
+                $noteTag = $isInPeriodInv ? $cr->kode_invoice : ($cr->kode_invoice . ' (' . $cr->tgl_inv . ')');
+
+                if (empty($dets)) {
+                    $key = 'INV_' . (int)$cr->id_invoice;
+                    $ensureSo($key, $cr->kode_invoice . ' (Non-SO)', $cr->buyer, 0.0);
+                    $soMap[$key]['cr_periode'] += $pay;
+                    $soMap[$key]['notes'][$noteTag] = $noteTag;
+                } else {
+                    $sumDet = array_sum(array_map(fn($d) => (float)$d->det_amt, $dets));
+                    $allocated = 0.0;
+                    $lastIdx = count($dets) - 1;
+                    foreach ($dets as $idx => $d) {
+                        $key = ((int)$d->tipe_id === 2 && !empty($d->kode_sales_order))
+                            ? ('SO_' . (int)$d->id_ref)
+                            : ('REF_' . (int)$d->tipe_id . '_' . (int)$d->id_ref);
+                        $kode = ((int)$d->tipe_id === 2 && !empty($d->kode_sales_order))
+                            ? $d->kode_sales_order
+                            : ($cr->kode_invoice . ' (Sample/Ref)');
+                        $buyer = !empty($d->so_buyer) && $d->so_buyer !== '-' ? $d->so_buyer : $cr->buyer;
+                        $ensureSo($key, $kode, $buyer, (float)($d->nilai_so ?? 0));
+
+                        if ($idx === $lastIdx) {
+                            $portion = round($pay - $allocated, 2);
+                        } else {
+                            $portion = ($sumDet > 0) ? round($pay * ((float)$d->det_amt / $sumDet), 2) : ($idx === 0 ? $pay : 0.0);
+                            $allocated += $portion;
+                        }
+                        $soMap[$key]['cr_periode'] += $portion;
+                        $soMap[$key]['notes'][$noteTag] = $noteTag;
+                    }
+                }
+            }
+
+            $crHeaderDiff = round($crTotal - $crDetailAllocatedTotal, 2);
+            if (abs($crHeaderDiff) > 0.01) {
+                $ensureSo('CR_HEADER_DIFF', '(Selisih Header CR)', '-', 0.0);
+                $soMap['CR_HEADER_DIFF']['cr_periode'] += $crHeaderDiff;
+                $soMap['CR_HEADER_DIFF']['notes']['Selisih pembulatan/admin header CR'] = 'Selisih pembulatan/admin header CR';
+            }
+        }
+
+        $rows = [];
+        foreach ($soMap as $item) {
+            $item['dp_periode'] = round($item['dp_periode'], 2);
+            $item['cr_periode'] = round($item['cr_periode'], 2);
+            $item['cash_in'] = round($item['dp_periode'] + $item['cr_periode'], 2);
+            $item['omzet_invoice'] = round($item['omzet_invoice'], 2);
+            $item['selisih'] = round($item['cash_in'] - $item['omzet_invoice'], 2);
+
+            if (abs($item['selisih']) <= 0.01) {
+                continue;
+            }
+
+            $ketParts = !empty($item['invoices'])
+                ? array_values($item['invoices'])
+                : (!empty($item['notes']) ? array_values($item['notes']) : ['Belum ada invoice']);
+            $item['keterangan'] = implode(', ', $ketParts);
+            unset($item['invoices'], $item['notes']);
+            $rows[] = $item;
+        }
+
+        usort($rows, fn($a, $b) => abs($b['selisih']) <=> abs($a['selisih']));
+
+        $cashIn = $dpTotal + $crTotal;
+        $selisih = $cashIn - $omzetInvTotal;
+
+        return [
+            'summary' => [
+                'omzet_invoice' => round($omzetInvTotal, 2),
+                'dp_periode' => round($dpTotal, 2),
+                'cr_periode' => round($crTotal, 2),
+                'cash_in' => round($cashIn, 2),
+                'selisih' => round($selisih, 2),
+                'jumlah_so_selisih' => count($rows),
+            ],
+            'rows' => $rows,
+        ];
+    }
 }

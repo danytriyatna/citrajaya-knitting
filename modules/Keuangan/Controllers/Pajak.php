@@ -107,6 +107,27 @@ class Pajak extends BaseController
         ]);
     }
 
+    public function selisihDetail()
+    {
+        if (!$this->auth->loggedIn()) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Sesi berakhir.']);
+        }
+        if (!in_array((int)session()->get('role_id'), [1, 2], true)) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Akses ditolak.']);
+        }
+
+        $idPerusahaan = (int)$this->request->getPost('id_perusahaan');
+        $tahun = (int)($this->request->getPost('tahun') ?: date('Y'));
+        $bulan = $this->request->getPost('bulan') ?: 'all';
+
+        $res = $this->mpajak->getSelisihDetail($idPerusahaan, $tahun, $bulan);
+
+        return $this->response->setJSON([
+            'status' => true,
+            'data' => $res,
+        ]);
+    }
+
     public function exportExcel($idPerusahaan, $tahun, $bulan = 'all')
     {
         if (!$this->auth->loggedIn()) {

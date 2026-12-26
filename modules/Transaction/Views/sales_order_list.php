@@ -2,7 +2,7 @@
 
 <?= $this->section('modal') ?>
 <div id="modal-form-add-po" class="modal fade" tabindex="-1" role="dialog">
-  <div class="modal-dialog modal-lg" role="document">
+  <div class="modal-dialog modal-xl" role="document">
     <div class="modal-content">
       <div class="modal-header">
         <h5 class="modal-title">Form Tambah Sales Order</h5>
@@ -120,7 +120,7 @@
 
         <div class="form-group row">
           <label class="control-label text-start text-md-end col-md-2 col-form-label">DownPayment (DP)</label>
-          <div class="col-md-9">
+          <div class="col-md-10">
             <select id="dp-rekening-template" class="d-none">
               <option value=""></option>
               <?php foreach ($rekening_list as $item) : ?>
@@ -128,14 +128,14 @@
               <?php endforeach; ?>
             </select>
             <div class="table-responsive border rounded">
-              <table class="table table-sm table-bordered mb-0 align-middle" id="tbl-so-dp">
+              <table class="table table-sm table-bordered mb-0 align-middle" id="tbl-so-dp" style="min-width: 720px;">
                 <thead class="table-light">
                   <tr>
-                    <th style="width: 6%;" class="text-center">#</th>
-                    <th style="width: 26%;">Nominal DP</th>
-                    <th style="width: 24%;">Tgl DP</th>
-                    <th style="width: 34%;">Tipe Bayar / Rekening</th>
-                    <th style="width: 10%;" class="text-center">Aksi</th>
+                    <th style="width: 5%;" class="text-center">#</th>
+                    <th style="width: 23%; min-width: 150px;">Nominal DP</th>
+                    <th style="width: 26%; min-width: 175px;">Tgl DP</th>
+                    <th style="width: 38%; min-width: 230px;">Tipe Bayar / Rekening</th>
+                    <th style="width: 8%;" class="text-center">Aksi</th>
                   </tr>
                 </thead>
                 <tbody></tbody>
@@ -203,7 +203,7 @@
 </div>
 
 <div id="modal-form-po" class="modal fade" tabindex="-1" role="dialog">
-  <div class="modal-dialog modal-lg" role="document">
+  <div class="modal-dialog modal-xl" role="document">
     <div class="modal-content">
       <div class="modal-header">
         <h5 class="modal-title">Form Detail Warna & Ukuran Sales Order</h5>
@@ -511,7 +511,7 @@
 
 
 <div id="modal-print-barcode" class="modal fade" tabindex="-1" role="dialog">
-  <div class="modal-dialog modal-lg" role="document">
+  <div class="modal-dialog modal-xl" role="document">
     <div class="modal-content">
       <div class="modal-header">
         <h5 class="modal-title text-bold">Cetak Barcode</h5>

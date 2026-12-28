@@ -592,7 +592,7 @@ class SalesOrder extends BaseController
         $tglVal = ($tglRaw !== '' && strpos($tglRaw, 'undefined') === false) ? $tglRaw : null;
         $typeRaw = trim((string)($dpRow['type_dp'] ?? ''));
         $typeVal = ($typeRaw !== '' && $typeRaw !== 'null') ? (int)$typeRaw : null;
-        if ($nom > 0 || $tglVal !== null || $typeVal !== null) {
+        if ($nom > 0) {
           $totalDpSum += $nom;
           $cleanDpList[] = [
             'urutan' => count($cleanDpList) + 1,

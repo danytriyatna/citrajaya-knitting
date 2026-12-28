@@ -818,40 +818,18 @@ class Mdashboard extends Model
 
     function getDataDP($month = null, $year = null)
     {
-        $builder = $this->db->table("trans_sales_order abx");
+        $row = $this->db->query("
+            SELECT COALESCE(SUM(dp.nominal), 0) AS total_dp
+            FROM trans_sales_order_dp dp
+            INNER JOIN trans_sales_order tso ON tso.id = dp.id_sales_order
+            WHERE tso.active = 1
+              AND dp.active = 1
+              AND dp.nominal > 0
+              AND EXTRACT(MONTH FROM dp.tgl_dp) = ?
+              AND EXTRACT(YEAR FROM dp.tgl_dp) = ?
+        ", [(int)$month, (int)$year])->getRow();
 
-        $builder->select("
-            SUM(
-                (CASE 
-                    WHEN EXTRACT(MONTH FROM abx.tgl_dp) = $month AND EXTRACT(YEAR FROM abx.tgl_dp) = $year 
-                    THEN COALESCE(abx.uang_dp::float, 0) 
-                    ELSE 0 
-                END) 
-                + 
-                (CASE 
-                    WHEN EXTRACT(MONTH FROM abx.tgl_dp_2) = $month AND EXTRACT(YEAR FROM abx.tgl_dp_2) = $year 
-                    THEN COALESCE(abx.uang_dp_2::float, 0) 
-                    ELSE 0 
-                END)
-            ) as total_dp
-        ", false);
-
-        $builder->where('abx.active', 1);
-
-        $builder->groupStart();
-            $builder->groupStart();
-                $builder->where('EXTRACT(MONTH FROM abx.tgl_dp)', $month);
-                $builder->where('EXTRACT(YEAR FROM abx.tgl_dp)', $year);
-            $builder->groupEnd();
-            $builder->orGroupStart();
-                $builder->where('EXTRACT(MONTH FROM abx.tgl_dp_2)', $month);
-                $builder->where('EXTRACT(YEAR FROM abx.tgl_dp_2)', $year);
-            $builder->groupEnd();
-        $builder->groupEnd();
-
-        $result = $builder->get()->getRow();
-        
-        return $result ? (float)$result->total_dp : 0;
+        return $row ? (float)$row->total_dp : 0;
     }
 
     function getDataPenjualan($month = null, $year = null)

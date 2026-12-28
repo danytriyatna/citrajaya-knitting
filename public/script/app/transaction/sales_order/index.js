@@ -89,6 +89,9 @@ $(document).ready(function () {
             todayHighlight: true,
             language: 'id'
         });
+        if (tglDp) {
+            tr.find('.dp-tgl').datepicker('update', tglDp);
+        }
         updateTotalDp();
     }
 
@@ -892,26 +895,36 @@ $(document).ready(function () {
     }
 
     function formatLocaleDate(localeDate) {
+        if (!localeDate) return '';
+        const raw = String(localeDate).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
 
-        var months = {
-            "Januari": "01",
-            "Februari": "02",
-            "Maret": "03",
-            "April": "04",
-            "Mei": "05",
-            "Juni": "06",
-            "Juli": "07",
-            "Agustus": "08",
-            "September": "09",
-            "Oktober": "10",
-            "November": "11",
-            "Desember": "12"
+        const dmyMatch = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+        if (dmyMatch) {
+            return `${dmyMatch[3]}-${dmyMatch[2].padStart(2, '0')}-${dmyMatch[1].padStart(2, '0')}`;
+        }
+
+        const months = {
+            "januari": "01", "january": "01", "jan": "01",
+            "februari": "02", "february": "02", "feb": "02",
+            "maret": "03", "march": "03", "mar": "03",
+            "april": "04", "apr": "04",
+            "mei": "05", "may": "05",
+            "juni": "06", "june": "06", "jun": "06",
+            "juli": "07", "july": "07", "jul": "07",
+            "agustus": "08", "august": "08", "agt": "08", "aug": "08",
+            "september": "09", "sep": "09", "sept": "09",
+            "oktober": "10", "october": "10", "okt": "10", "oct": "10",
+            "november": "11", "nov": "11",
+            "desember": "12", "december": "12", "des": "12", "dec": "12"
         };
 
-        var parts = localeDate.split(" ");
-        var day = parts[0].padStart(2, '0');
-        var month = months[parts[1]];
-        var year = parts[2];
+        const parts = raw.split(/\s+/);
+        if (parts.length < 3) return '';
+        const day = parts[0].padStart(2, '0');
+        const month = months[parts[1].toLowerCase()];
+        const year = parts[2];
+        if (!month || !/^\d{4}$/.test(year) || !/^\d{2}$/.test(day)) return '';
 
         return `${year}-${month}-${day}`;
     }

@@ -24,14 +24,17 @@ class CrModel extends \App\Models\PrModel
                             rka.rekening_no, rka.rekening_bank, rka.rekening_an");
 
         $builder->join("ref_konsumen rk", "tr.id_konsumen = rk.id", "inner");
-        $builder->join("ref_rekening rka", "tr.id_rekening = rka.id", "inner");
+        $builder->join("ref_rekening rka", "tr.id_rekening = rka.id", "left");
 
         if ($id == null or $id == "") {
             $builder->where('tr.active = 1');
-            if (!empty($filters) && is_array($filters) && count($filters) >= 1) {
+            $searchVal = (!empty($filters) && is_array($filters) && isset($filters[0]['value']))
+                ? trim((string)$filters[0]['value'])
+                : '';
+            if ($searchVal !== '') {
                 $builder->groupStart();
-                    $builder->where('LOWER(tr.kode_cr) LIKE', strtolower("%{$filters[0]['value']}%"));
-                    $builder->orWhere('LOWER(rk.nama) LIKE', strtolower("%{$filters[0]['value']}%"));
+                    $builder->where('LOWER(tr.kode_cr) LIKE', strtolower("%{$searchVal}%"));
+                    $builder->orWhere('LOWER(rk.nama) LIKE', strtolower("%{$searchVal}%"));
                 $builder->groupEnd();
             }
 
@@ -68,10 +71,13 @@ class CrModel extends \App\Models\PrModel
         $builder->join("ref_konsumen rk", "tr.id_konsumen = rk.id", "inner");
         $builder->where('tr.active = 1');
 
-        if (!empty($filters) && is_array($filters) && count($filters) >= 1) {
+        $searchVal = (!empty($filters) && is_array($filters) && isset($filters[0]['value']))
+            ? trim((string)$filters[0]['value'])
+            : '';
+        if ($searchVal !== '') {
             $builder->groupStart();
-                $builder->where('LOWER(tr.kode_cr) LIKE', strtolower("%{$filters[0]['value']}%"));
-                $builder->orWhere('LOWER(rk.nama) LIKE', strtolower("%{$filters[0]['value']}%"));
+                $builder->where('LOWER(tr.kode_cr) LIKE', strtolower("%{$searchVal}%"));
+                $builder->orWhere('LOWER(rk.nama) LIKE', strtolower("%{$searchVal}%"));
             $builder->groupEnd();
         }
 

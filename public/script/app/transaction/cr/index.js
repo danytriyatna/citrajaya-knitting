@@ -93,15 +93,16 @@ $(document).ready(function () {
 
     let searchThread = null;
     let elSearch = $("#tb-search");
-    if (elSearch != null) {
-        elSearch.keyup(function (e) {
-            if ($(this).val().length < 3 && e.keyCode > 13) {
+    if (elSearch.length) {
+        elSearch.on("keyup input", function (e) {
+            const q = $.trim($(this).val());
+            if (q.length > 0 && q.length < 3 && e.type === "keyup" && e.keyCode > 13) {
                 return;
             }
             clearTimeout(searchThread);
             searchThread = setTimeout(function () {
-                dtList.setFilter("", "like", elSearch.val());
-            }, 600);
+                dtList.setFilter("", "like", q);
+            }, 400);
         });
     }
 });

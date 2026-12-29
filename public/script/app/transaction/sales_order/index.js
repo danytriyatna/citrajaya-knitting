@@ -50,24 +50,43 @@ $(document).ready(function () {
         return `${yyyy}-${mm}-${dd}`;
     }
 
+    function formatDpNominal(val) {
+        const num = Math.round(parseFloat(String(val ?? '0').replace(/[^\d.-]/g, '')) || 0);
+        return num > 0 ? num.toLocaleString('id-ID') : '0';
+    }
+
+    function parseDpNominal(val) {
+        if (typeof val === 'number') return isFinite(val) ? val : 0;
+        let s = String(val ?? '').trim();
+        if (!s) return 0;
+        // Jika format DB "80000000.00" (titik diikuti tepat 1-2 digit desimal di akhir)
+        if (/^\d+\.\d{1,2}$/.test(s)) {
+            return Math.round(parseFloat(s) || 0);
+        }
+        // Format Indonesia "80.000.000" atau "80.000.000,00"
+        s = s.replace(/,\d*$/, '').replace(/\./g, '').replace(/[^\d-]/g, '');
+        return parseInt(s, 10) || 0;
+    }
+
     function updateTotalDp() {
         let total = 0;
         $('#tbl-so-dp tbody tr').each(function (idx) {
             $(this).find('.dp-row-no').text(idx + 1);
-            total += parseFloat($(this).find('.dp-nominal').val()) || 0;
+            total += parseDpNominal($(this).find('.dp-nominal').val());
         });
         $('#total-dp-display').text('Rp ' + total.toLocaleString('id-ID'));
     }
 
     function addDpRow(item = {}) {
-        const nominal = item.nominal !== undefined && item.nominal !== null ? item.nominal : 0;
+        const nominalNum = parseDpNominal(item.nominal !== undefined && item.nominal !== null ? item.nominal : 0);
+        const nominalFormatted = formatDpNominal(nominalNum);
         const tglDp = item.tgl_dp ? formatterDate(item.tgl_dp) : '';
         const typeDp = item.type_dp || '';
 
         const tr = $(`
             <tr>
                 <td class="text-center dp-row-no fw-bold">1</td>
-                <td><input type="number" min="0" step="1" class="form-control form-control-sm text-end dp-nominal" value="${nominal}"></td>
+                <td><input type="text" inputmode="numeric" class="form-control form-control-sm text-end dp-nominal" value="${nominalFormatted}"></td>
                 <td><input type="text" class="form-control form-control-sm dp-tgl datepicker" placeholder="Pilih tgl dp" value="${tglDp}"></td>
                 <td><select class="form-select form-select-sm dp-type">${dpRekeningOptionsHtml}</select></td>
                 <td class="text-center">
@@ -83,15 +102,26 @@ $(document).ready(function () {
             allowClear: true,
             width: '100%'
         });
-        tr.find('.dp-tgl').datepicker({
-            format: 'dd MM yyyy',
-            autoclose: true,
-            todayHighlight: true,
-            language: 'id'
-        });
-        if (tglDp) {
-            tr.find('.dp-tgl').datepicker('update', tglDp);
+
+        const $tglInput = tr.find('.dp-tgl');
+        if ($.fn.datepicker && $.fn.datepicker.DPGlobal) {
+            $tglInput.datepicker({
+                format: 'dd MM yyyy',
+                autoclose: true,
+                todayHighlight: true,
+                language: 'id'
+            });
+        } else if ($.fn.datepicker) {
+            $tglInput.datepicker({
+                dateFormat: 'dd MM yy',
+                changeMonth: true,
+                changeYear: true,
+                monthNames: ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'],
+                monthNamesShort: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'],
+                dayNamesMin: ['Mg', 'Sn', 'Sl', 'Rb', 'Km', 'Jm', 'Sb']
+            });
         }
+        $tglInput.val(tglDp);
         updateTotalDp();
     }
 
@@ -107,7 +137,7 @@ $(document).ready(function () {
     function collectDpRows() {
         const rows = [];
         $('#tbl-so-dp tbody tr').each(function (idx) {
-            const nominal = parseFloat($(this).find('.dp-nominal').val()) || 0;
+            const nominal = parseDpNominal($(this).find('.dp-nominal').val());
             const rawTgl = $(this).find('.dp-tgl').val() || '';
             const tglSql = rawTgl !== '' ? formatLocaleDate(rawTgl) : '';
             const typeDp = $(this).find('.dp-type').val() || '';
@@ -123,7 +153,22 @@ $(document).ready(function () {
         return rows;
     }
 
-    $(document).on('input change', '#tbl-so-dp .dp-nominal', updateTotalDp);
+    $(document).on('focus', '#tbl-so-dp .dp-nominal', function () {
+        const num = parseDpNominal($(this).val());
+        $(this).val(num > 0 ? String(num) : '');
+    });
+    $(document).on('input', '#tbl-so-dp .dp-nominal', updateTotalDp);
+    $(document).on('keydown', '#tbl-so-dp .dp-nominal', function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            $(this).val(formatDpNominal(parseDpNominal($(this).val())));
+            updateTotalDp();
+        }
+    });
+    $(document).on('blur change', '#tbl-so-dp .dp-nominal', function () {
+        $(this).val(formatDpNominal(parseDpNominal($(this).val())));
+        updateTotalDp();
+    });
     $(document).on('click', '#btn-add-dp', function () {
         addDpRow({ nominal: 0, tgl_dp: getTodayIso(), type_dp: defaultKasBesarId });
     });

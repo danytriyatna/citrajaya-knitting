@@ -47,8 +47,11 @@ $bulanNames = [
             <button type="button" id="btn-cancel-opname" class="btn btn-sm btn-danger">
               <i class="fa fa-times-circle me-1"></i> Batalkan Draft
             </button>
+            <button type="button" id="btn-save-draft" class="btn btn-sm btn-primary">
+              <i class="fa fa-save me-1"></i> Simpan Draft
+            </button>
           <?php endif; ?>
-          <?php if (!$isApproved && $can_approve) : ?>
+          <?php if ($isDraftSaved && !$isApproved && $can_approve) : ?>
             <button type="button" id="btn-approve-opname" class="btn btn-sm btn-success">
               <i class="fa fa-check-circle me-1"></i> Approve &amp; Posting Stok
             </button>

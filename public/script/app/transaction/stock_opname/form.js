@@ -1,6 +1,7 @@
 $(function () {
     let allItems = [];
     const saveTimers = {};
+    const pendingItems = {};
     const isApproved = $('#is_approved').val() === '1';
 
     // Default gudang & jenis barang (BENANG RAJUT) jika dokumen baru
@@ -106,42 +107,48 @@ $(function () {
         });
     }
 
+    function sendAutoSaveItem(it) {
+        return $.post('/trans/stock-opname/auto-save-item', {
+            id_header: $('#id_header').val(),
+            id_gudang: $('#id_gudang').val(),
+            id_jenis_barang: $('#id_jenis_barang').val(),
+            tanggal: $('#opname_tanggal').val(),
+            keterangan_header: $('#opname_keterangan').val(),
+            id_barang: it.id_barang,
+            lot_no: it.lot_no,
+            pack_id: it.pack_id,
+            qty_sistem: it.qty_akhir,
+            qty_fisik: it.qty_fisik,
+            price: it.price,
+            keterangan_item: it.keterangan
+        }, function (res) {
+            if (res.status && res.data) {
+                if (parseInt($('#id_header').val(), 10) <= 0 && res.data.id_header) {
+                    $('#id_header').val(res.data.id_header);
+                    $('#kode-opname-badge').text(res.data.kode_opname);
+                    $('#id_gudang, #id_jenis_barang').prop('disabled', true);
+                }
+                it.is_saved = true;
+                $('#autosave-status').removeClass('bg-warning text-dark bg-danger text-white').addClass('bg-success text-white').text('Tersimpan otomatis');
+            } else {
+                $('#autosave-status').removeClass('bg-warning text-dark').addClass('bg-danger text-white').text('Gagal simpan');
+                toastr.error(res.message || 'Gagal auto-simpan baris.');
+            }
+        }, 'json').fail(function () {
+            $('#autosave-status').removeClass('bg-warning text-dark').addClass('bg-danger text-white').text('Gagal jaringan');
+        });
+    }
+
     function autoSaveRow(it) {
         if (isApproved) return;
         const key = itemKey(it);
         clearTimeout(saveTimers[key]);
+        pendingItems[key] = it;
         $('#autosave-status').removeClass('bg-success bg-danger text-white').addClass('bg-warning text-dark').text('Menyimpan...');
 
         saveTimers[key] = setTimeout(function () {
-            $.post('/trans/stock-opname/auto-save-item', {
-                id_header: $('#id_header').val(),
-                id_gudang: $('#id_gudang').val(),
-                id_jenis_barang: $('#id_jenis_barang').val(),
-                tanggal: $('#opname_tanggal').val(),
-                keterangan_header: $('#opname_keterangan').val(),
-                id_barang: it.id_barang,
-                lot_no: it.lot_no,
-                pack_id: it.pack_id,
-                qty_sistem: it.qty_akhir,
-                qty_fisik: it.qty_fisik,
-                price: it.price,
-                keterangan_item: it.keterangan
-            }, function (res) {
-                if (res.status && res.data) {
-                    if (parseInt($('#id_header').val(), 10) <= 0 && res.data.id_header) {
-                        $('#id_header').val(res.data.id_header);
-                        $('#kode-opname-badge').text(res.data.kode_opname);
-                        $('#id_gudang, #id_jenis_barang').prop('disabled', true);
-                    }
-                    it.is_saved = true;
-                    $('#autosave-status').removeClass('bg-warning text-dark bg-danger text-white').addClass('bg-success text-white').text('Tersimpan otomatis');
-                } else {
-                    $('#autosave-status').removeClass('bg-warning text-dark').addClass('bg-danger text-white').text('Gagal simpan');
-                    toastr.error(res.message || 'Gagal auto-simpan baris.');
-                }
-            }, 'json').fail(function () {
-                $('#autosave-status').removeClass('bg-warning text-dark').addClass('bg-danger text-white').text('Gagal jaringan');
-            });
+            delete pendingItems[key];
+            sendAutoSaveItem(it);
         }, 350);
     }
 
@@ -204,6 +211,44 @@ $(function () {
     $('#id_gudang, #id_jenis_barang').on('change', function () {
         if (parseInt($('#id_header').val(), 10) <= 0) {
             loadStock();
+        }
+    });
+
+    $('#btn-save-draft').on('click', async function () {
+        const btn = $(this).prop('disabled', true);
+        const wasNew = (parseInt($('#id_header').val(), 10) || 0) <= 0;
+        const keys = Object.keys(pendingItems);
+
+        try {
+            for (const k of keys) {
+                clearTimeout(saveTimers[k]);
+                const it = pendingItems[k];
+                delete pendingItems[k];
+                if (it) await sendAutoSaveItem(it);
+            }
+
+            const res = await $.post('/trans/stock-opname/save-header', {
+                id_header: $('#id_header').val(),
+                id_gudang: $('#id_gudang').val(),
+                id_jenis_barang: $('#id_jenis_barang').val(),
+                tanggal: $('#opname_tanggal').val(),
+                keterangan: $('#opname_keterangan').val()
+            }, null, 'json');
+
+            if (res.status) {
+                $('#autosave-status').removeClass('bg-warning text-dark bg-danger text-white').addClass('bg-success text-white').text('Draft Tersimpan');
+                Swal.fire('Tersimpan', res.message || 'Draft berhasil disimpan.', 'success').then(() => {
+                    if (wasNew && res.redirect_url) {
+                        window.location.href = res.redirect_url;
+                    }
+                });
+            } else {
+                Swal.fire('Gagal', res.message || 'Gagal menyimpan draft.', 'error');
+            }
+        } catch (e) {
+            Swal.fire('Gagal', 'Terjadi kesalahan saat menyimpan draft.', 'error');
+        } finally {
+            btn.prop('disabled', false);
         }
     });
 

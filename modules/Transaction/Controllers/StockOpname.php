@@ -205,10 +205,41 @@ class StockOpname extends BaseController
         $idHeader = (int)$this->request->getPost('id_header');
         $tanggal  = $this->request->getPost('tanggal') ?: date('Y-m-d');
         $ket      = $this->request->getPost('keterangan');
+        $idGudang = (int)$this->request->getPost('id_gudang');
+        $idJenis  = $this->request->getPost('id_jenis_barang');
+        $idJenis  = ($idJenis !== null && $idJenis !== '') ? (int)$idJenis : null;
+        $now      = date('Y-m-d H:i:s');
+        $userId   = (int)$this->get_userid();
 
         if ($idHeader <= 0) {
-            return $this->response->setJSON(['status' => true, 'message' => 'Header siap.']);
+            if ($idGudang <= 0) {
+                return $this->response->setJSON(['status' => false, 'message' => 'Gudang wajib dipilih.']);
+            }
+            $kode = $this->mOpname->generete_kode();
+            $this->db->table('trans_stock_opname_header')->insert([
+                'kode_opname' => $kode,
+                'tanggal' => $tanggal,
+                'bulan' => (int)date('n'),
+                'tahun' => (int)date('Y'),
+                'id_gudang' => $idGudang,
+                'id_jenis_barang' => $idJenis,
+                'keterangan' => $ket,
+                'status' => 0,
+                'active' => 1,
+                'created_by' => $userId,
+                'created_at' => $now,
+            ]);
+            $idHeader = (int)$this->db->insertID();
+            $this->mcommon->setLog($userId, $this->MOD_ALIAS, $idHeader, "Simpan Draft Stock Opname {$kode}");
+            return $this->response->setJSON([
+                'status' => true,
+                'id_header' => $idHeader,
+                'kode_opname' => $kode,
+                'redirect_url' => base_url('trans/stock-opname/form/' . encrypt($idHeader)),
+                'message' => "Draft {$kode} berhasil disimpan.",
+            ]);
         }
+
         $hdr = $this->mOpname->getData($idHeader);
         if (!$hdr || (int)$hdr->status !== 0) {
             return $this->response->setJSON(['status' => false, 'message' => 'Dokumen sudah Approved atau tidak ditemukan.']);
@@ -217,10 +248,16 @@ class StockOpname extends BaseController
         $this->db->table('trans_stock_opname_header')->where('id', $idHeader)->update([
             'tanggal' => $tanggal,
             'keterangan' => $ket,
-            'updated_by' => (int)$this->get_userid(),
-            'updated_at' => date('Y-m-d H:i:s'),
+            'updated_by' => $userId,
+            'updated_at' => $now,
         ]);
-        return $this->response->setJSON(['status' => true, 'message' => 'Header tersimpan.']);
+        return $this->response->setJSON([
+            'status' => true,
+            'id_header' => $idHeader,
+            'kode_opname' => $hdr->kode_opname,
+            'redirect_url' => base_url('trans/stock-opname/form/' . encrypt($idHeader)),
+            'message' => "Draft {$hdr->kode_opname} berhasil disimpan.",
+        ]);
     }
 
     public function approve()

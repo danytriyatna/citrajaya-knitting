@@ -209,7 +209,7 @@ $(function () {
         const diffCount = allItems.filter(it => Math.abs(parseFloat(it.selisih) || 0) > 0.001).length;
         Swal.fire({
             title: 'Approve Stock Opname?',
-            text: `Terdapat ${diffCount} item berselisih yang akan diposting ke Stock Card & Laporan Persediaan.`,
+            text: `Terdapat ${diffCount} item berselisih yang akan diposting ke Stock Card & Stock Balance.`,
             icon: 'question',
             showCancelButton: true,
             confirmButtonText: 'Ya, Approve & Posting',

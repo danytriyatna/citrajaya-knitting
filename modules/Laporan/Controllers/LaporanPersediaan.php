@@ -45,7 +45,7 @@ class LaporanPersediaan extends BaseController
             return redirect()->to('/auth/login');
         }
 
-        $this->data['titlehead'] = "Laporan Persediaan ";
+        $this->data['titlehead'] = "Stock Balance";
         $sortGudang = [
             [
                 'field' => 'nama_gudang',
@@ -302,7 +302,7 @@ class LaporanPersediaan extends BaseController
 
     public function print_excel_lists(){
 
-        $fileName = "Laporan Persediaan.xlsx";
+        $fileName = "Stock Balance.xlsx";
 
         $idJenisBarang = $this->request->getGet('filter_jenis_id');
 
@@ -328,7 +328,7 @@ class LaporanPersediaan extends BaseController
           
 
         $gets
-               ->setCellValue('A2', 'Laporan Persediaan '. $title)
+               ->setCellValue('A2', 'Stock Balance '. $title)
 
                ->setCellValue('A4', 'JENIS BARANG')
                ->setCellValue('B4', 'KODE BARANG')
@@ -509,7 +509,7 @@ class LaporanPersediaan extends BaseController
         $gets->getStyle('A4:M4')->getProtection()->setLocked(\PhpOffice\PhpSpreadsheet\Style\Protection::PROTECTION_UNPROTECTED);
 
         
-        $gets->setTitle('Laporan Persediaan');
+        $gets->setTitle('Stock Balance');
         $indexs = array(
             'A','B','C','D', 'E','F','G', 'H', 'I', 'J', 'K', 'L', 'M'
         );
@@ -638,7 +638,7 @@ class LaporanPersediaan extends BaseController
         }
 
         // ── Title ──
-        $gets2->setCellValue('A2', 'Laporan Persediaan per Pack ' . $title);
+        $gets2->setCellValue('A2', 'Stock Balance per Pack ' . $title);
         $gets2->mergeCells("A2:{$lastCol}2");
         $gets2->getStyle('A2')->getFont()->setName('Arial Narrow')->setSize('12')->setBold(true);
         $gets2->getStyle('A2')
@@ -737,7 +737,7 @@ class LaporanPersediaan extends BaseController
         $gets2->getColumnDimension($colTanggalL)->setWidth(15);
 
         // ── Title sheet ──
-        $gets2->setTitle('Laporan Persediaan per Pack');
+        $gets2->setTitle('Stock Balance per Pack');
 
         // ── ROW ISI ──
         $rowNum = 6; // mulai dari baris 6

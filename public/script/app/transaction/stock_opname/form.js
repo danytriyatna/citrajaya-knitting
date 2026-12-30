@@ -3,7 +3,7 @@ $(function () {
     const saveTimers = {};
     const isApproved = $('#is_approved').val() === '1';
 
-    // Default gudang sesuai perusahaan user jika dokumen baru
+    // Default gudang & jenis barang (BENANG RAJUT) jika dokumen baru
     if (parseInt($('#id_header').val(), 10) <= 0) {
         const selG = document.getElementById('id_gudang');
         if (selG) {
@@ -12,6 +12,12 @@ $(function () {
                 ? Array.from(selG.options).find(o => o.text.trim().toUpperCase() === 'CITRA KNITT' || o.value == '60')
                 : Array.from(selG.options).find(o => o.text.trim().toLowerCase() === 'gudang utama' || o.value == '1');
             if (opt) $(selG).val(opt.value);
+        }
+
+        const selJb = document.getElementById('id_jenis_barang');
+        if (selJb) {
+            const optJb = Array.from(selJb.options).find(o => o.text.trim().toUpperCase() === 'BENANG RAJUT' || o.value == '2');
+            if (optJb) $(selJb).val(optJb.value);
         }
     }
 

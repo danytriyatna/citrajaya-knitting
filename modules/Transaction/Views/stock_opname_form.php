@@ -128,13 +128,13 @@ $bulanNames = [
           <thead class="table-light sticky-top">
             <tr>
               <th class="text-center" style="width:4%;">No</th>
-              <th style="width:28%;">Barang</th>
-              <th style="width:12%;">Lot</th>
-              <th class="text-center" style="width:8%;">Pack</th>
-              <th class="text-end" style="width:12%;">Qty Akhir</th>
-              <th class="text-end" style="width:14%;">Qty Penyesuaian (Fisik)</th>
-              <th class="text-end" style="width:11%;">Selisih</th>
-              <th>Keterangan</th>
+              <th style="width:22%;">Barang</th>
+              <th style="width:8%;">Lot</th>
+              <th class="text-center" style="width:5%;">Pack</th>
+              <th class="text-end" style="width:9%;">Qty Akhir</th>
+              <th class="text-end" style="width:12%;">Qty Penyesuaian (Fisik)</th>
+              <th class="text-end" style="width:8%;">Selisih</th>
+              <th style="width:32%;">Keterangan</th>
             </tr>
           </thead>
           <tbody>

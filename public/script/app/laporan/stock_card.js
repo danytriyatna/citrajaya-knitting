@@ -207,21 +207,23 @@ $("#btn-reset").click(function () {
     $("#filter_bulan").val("").trigger("change");
 });
 
+let allStockRows = [];
+let globalTotalAwal = 0;
+let globalTotalAkhir = 0;
+let lotAwalMap = {};
+
 function getDataLaporan() {
     $.ajax({
         url: `/laporan/stock-card/list?filter_barang_id=${$('#filter_barang_id').val()}&tahun=${$('#filter_tahun').val()}&bulan=${$('#filter_bulan').val()}&filter_gudang_id=${$('#filter_gudang').val()}`,
         type: 'GET',
         dataType: 'json',
         success: function (data) {
-            let totalAwal = parseFloat(data.total_awal) || 0;
-            let totalAkhir = parseFloat(data.total_akhir) || 0;
-            $("#total_awal").val(totalAwal.toFixed(2));
-            $("#total_akhir").val(totalAkhir.toFixed(2));
-            dtList.setData(data.data)
+            globalTotalAwal = parseFloat(data.total_awal) || 0;
+            globalTotalAkhir = parseFloat(data.total_akhir) || 0;
+            lotAwalMap = data.lot_awal_map || {};
+            allStockRows = Array.isArray(data.data) ? data.data : [];
 
-            setTimeout(() => {
-                dtList.redraw(true)
-            }, 500);
+            applyDetailSearchFilter();
         },
         error: function (xhr, status, error) {
             console.error('Error fetching data:', error);
@@ -229,24 +231,73 @@ function getDataLaporan() {
     });
 }
 
-// Pencarian detail tabel berdasarkan Nomor Transaksi dan Nomor Lot
+function applyDetailSearchFilter() {
+    const val = ($("#tb-search-detail").val() || "").trim().toLowerCase();
+    if (val === "") {
+        $("#total_awal").val(globalTotalAwal.toFixed(2));
+        $("#total_akhir").val(globalTotalAkhir.toFixed(2));
+        dtList.setData(allStockRows);
+        setTimeout(() => dtList.redraw(true), 200);
+        return;
+    }
+
+    const filtered = allStockRows.filter(function (row) {
+        const kodeTrx = (row.kode_transaksi || "").toString().toLowerCase();
+        const lotNo = (row.lot_no || "").toString().toLowerCase();
+        return kodeTrx.includes(val) || lotNo.includes(val);
+    });
+
+    // Cek apakah semua baris hasil filter cocok berdasarkan lot_no (bukan potongan per nomor transaksi)
+    const isLotFilter = filtered.length > 0 && filtered.every(function (row) {
+        return (row.lot_no || "").toString().trim().toLowerCase().includes(val);
+    });
+
+    let sumMasuk = 0;
+    let sumKeluar = 0;
+    const uniqueLots = new Set();
+    filtered.forEach(function (row) {
+        sumMasuk += parseFloat(row.masuk) || 0;
+        sumKeluar += parseFloat(row.keluar) || 0;
+        const lotKey = ((row.lot_no || "").toString().trim()) || "-";
+        uniqueLots.add(lotKey);
+    });
+
+    if (isLotFilter) {
+        let dynAwal = 0;
+        uniqueLots.forEach(function (lotKey) {
+            dynAwal += parseFloat(lotAwalMap[lotKey]) || 0;
+        });
+
+        let running = dynAwal;
+        const recalculatedRows = filtered.map(function (row) {
+            const m = parseFloat(row.masuk) || 0;
+            const k = parseFloat(row.keluar) || 0;
+            const rowAwal = running;
+            running = running + m - k;
+            return Object.assign({}, row, {
+                qty_awal: rowAwal.toFixed(2),
+                qty_akhir: running.toFixed(2)
+            });
+        });
+
+        $("#total_awal").val(dynAwal.toFixed(2));
+        $("#total_akhir").val(running.toFixed(2));
+        dtList.setData(recalculatedRows);
+    } else {
+        $("#total_awal").val("0.00");
+        $("#total_akhir").val((sumMasuk - sumKeluar).toFixed(2));
+        dtList.setData(filtered);
+    }
+    setTimeout(() => dtList.redraw(true), 200);
+}
+
+// Pencarian detail tabel berdasarkan Nomor Transaksi dan Nomor Lot (dukung ketik & copas)
 let searchDetailThread = null;
 let elSearchDetail = $("#tb-search-detail");
 if (elSearchDetail.length > 0) {
-    elSearchDetail.on("keyup", function () {
+    elSearchDetail.on("keyup input", function () {
         clearTimeout(searchDetailThread);
-        let val = $(this).val().trim().toLowerCase();
-        searchDetailThread = setTimeout(function () {
-            if (val === "") {
-                dtList.clearFilter();
-            } else {
-                dtList.setFilter(function (data) {
-                    let kodeTrx = (data.kode_transaksi || "").toString().toLowerCase();
-                    let lotNo = (data.lot_no || "").toString().toLowerCase();
-                    return kodeTrx.includes(val) || lotNo.includes(val);
-                });
-            }
-        }, 300);
+        searchDetailThread = setTimeout(applyDetailSearchFilter, 250);
     });
 }
 

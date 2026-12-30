@@ -126,6 +126,7 @@ class LaporanStockCard extends BaseController
         $build_array["status"] = true;
         $build_array["total_awal"] = $total_awal;
         $build_array["total_akhir"] = $total_akhir;
+        $build_array["lot_awal_map"] = $this->mLaporan->getSaldoAwalPerLot($idBarang, $filter_gudang, $tahun, $bulan);
 
         return $this->response->setJSON($build_array);
     }

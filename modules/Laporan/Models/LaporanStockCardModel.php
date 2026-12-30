@@ -322,5 +322,75 @@ class LaporanStockCardModel extends \App\Models\PrModel
             'saldo_akhir' => $saldoAkhir,
         ];
     }
+
+    /**
+     * Hitung saldo awal periode per Nomor Lot (untuk fitur filter dinamis di Stock Card).
+     * Rumus & cutoff (2026-06-01) konsisten 1:1 dengan getDataGudang().
+     */
+    function getSaldoAwalPerLot($idBarang = null, $idGudang = null, $year = null, $month = null): array
+    {
+        if (empty($idBarang) || empty($year)) {
+            return [];
+        }
+
+        $cutoffDate = "2026-06-01";
+        $tglStart = !empty($month)
+            ? sprintf('%04d-%02d-01', (int) $year, (int) $month)
+            : sprintf('%04d-01-01', (int) $year);
+
+        if ($tglStart <= $cutoffDate) {
+            return [];
+        }
+
+        $params = [
+            'id_barang' => (int) $idBarang,
+            'tgl_start' => $tglStart,
+        ];
+        $gudangFilterAsal   = "AND abx.id_gudang_asal IS NOT NULL";
+        $gudangFilterTujuan = "AND abx.id_gudang_tujuan IS NOT NULL";
+        if (!empty($idGudang)) {
+            $params['id_gudang'] = (int) $idGudang;
+            $gudangFilterAsal    = "AND abx.id_gudang_asal = :id_gudang:";
+            $gudangFilterTujuan  = "AND abx.id_gudang_tujuan = :id_gudang:";
+        }
+
+        $sql = "
+            WITH prev_trans AS (
+                SELECT abx.*,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY abx.kode_transaksi, abx.id_barang,
+                               COALESCE(abx.lot_no, ''), COALESCE(abx.pack_id, 0),
+                               abx.id_gudang_asal, abx.id_gudang_tujuan, abx.jumlah
+                           ORDER BY abx.id DESC
+                       ) AS rn
+                FROM trans_barang abx
+                WHERE COALESCE(abx.active, 1) = 1
+                  AND abx.id_barang = :id_barang:
+                  AND abx.tanggal >= '$cutoffDate'
+                  AND abx.tanggal < :tgl_start:
+            ),
+            signed_lot AS (
+                SELECT COALESCE(NULLIF(TRIM(abx.lot_no), ''), '-') AS lot_no,
+                       abx.jumlah AS qty_signed
+                FROM prev_trans abx
+                WHERE abx.rn = 1 $gudangFilterTujuan
+                UNION ALL
+                SELECT COALESCE(NULLIF(TRIM(abx.lot_no), ''), '-') AS lot_no,
+                       -abx.jumlah AS qty_signed
+                FROM prev_trans abx
+                WHERE abx.rn = 1 $gudangFilterAsal
+            )
+            SELECT lot_no, ROUND(COALESCE(SUM(qty_signed), 0)::numeric, 2) AS saldo_awal
+            FROM signed_lot
+            GROUP BY lot_no
+        ";
+
+        $rows = $this->db->query($sql, $params)->getResult();
+        $map = [];
+        foreach ($rows as $r) {
+            $map[(string) $r->lot_no] = (float) $r->saldo_awal;
+        }
+        return $map;
+    }
 }
 

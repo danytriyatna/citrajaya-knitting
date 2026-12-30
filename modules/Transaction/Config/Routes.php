@@ -105,6 +105,18 @@ $routes->group('trans/customer-receipt', ['namespace' => 'Modules\Transaction\Co
   $routes->get('print/(:any)', 'CustomerReceipt::print/$1');
 });
 
+$routes->group('trans/stock-opname', ['namespace' => 'Modules\Transaction\Controllers'], static function ($routes) {
+  $routes->get('/', 'StockOpname::index');
+  $routes->post('list', 'StockOpname::lists');
+  $routes->get('add', 'StockOpname::form');
+  $routes->get('form/(:any)', 'StockOpname::form/$1');
+  $routes->post('load-stock', 'StockOpname::loadStock');
+  $routes->post('auto-save-item', 'StockOpname::autoSaveItem');
+  $routes->post('save-header', 'StockOpname::saveHeader');
+  $routes->post('approve', 'StockOpname::approve');
+  $routes->get('delete/(:any)', 'StockOpname::delete/$1');
+});
+
 $routes->group('trans/item-transfer', ['namespace' => 'Modules\Transaction\Controllers'], static function ($routes) {
   $routes->get('/', 'ItemTransfer::index');
   $routes->get('panduan', 'ItemTransfer::panduan');

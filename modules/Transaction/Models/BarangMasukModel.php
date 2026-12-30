@@ -547,17 +547,29 @@ class BarangMasukModel extends \App\Models\PrModel
 
                         $finalPrintType = !empty($xrow['print_type']) ? (int)$xrow['print_type'] : (!empty($isi_kurung) ? (int)$isi_kurung : 1);
 
-                        if ($xrow['qty_kirim'] < $xrow['qty'] && $data['id_kategori'] != 1 && $finalPrintType != 2 && $data['id_perusahaan'] != 2) {
-                            throw new \Exception("QTY Terima Melebihi QTY yang Tersedia!");
-                        }
-
-                        $qty_kirim_perusahaan = $xrow['qty_kirim'];
-                        if ($data['id_perusahaan'] == 2) {
-                            $qty_kirim_perusahaan = null;
-                        }
-
-
                         $qty_val = !empty($xrow['qty']) ? (float)$xrow['qty'] : 0;
+
+                        if ($data['id_kategori'] != 1 && $finalPrintType != 2 && $data['id_perusahaan'] != 2) {
+                            $excludeIdMp = !empty($xrow['id_mp']) ? (int)$xrow['id_mp'] : null;
+                            $liveQtyKirim = $this->getLiveAvailableQtyKirim(
+                                $xrow['kode_sales_order'],
+                                $xrow['kode_ukuran'],
+                                $xrow['color'],
+                                $id_proses,
+                                $id_cmt,
+                                $excludeIdMp
+                            );
+                            if ($liveQtyKirim < $qty_val) {
+                                throw new \Exception("QTY Terima Melebihi QTY yang Tersedia!");
+                            }
+                            $qty_kirim_perusahaan = $liveQtyKirim;
+                        } else {
+                            $qty_kirim_perusahaan = $xrow['qty_kirim'];
+                            if ($data['id_perusahaan'] == 2) {
+                                $qty_kirim_perusahaan = null;
+                            }
+                        }
+
                         $berat_val = !empty($xrow['berat']) ? (float)$xrow['berat'] : 0;
                         $harga_item = !empty($xrow['harga']) ? (float)$xrow['harga'] : 0;
                         $amount_item = (!empty($xrow['amount']) && (float)$xrow['amount'] > 0) ? (float)$xrow['amount'] : ($qty_val * $harga_item);
@@ -1397,10 +1409,48 @@ class BarangMasukModel extends \App\Models\PrModel
         // (bukan cuma transaksi ini) utk WO yang sama dgn SO baris ini - direlasikan
         // lewat trans_walkorder (ref_id + tipe_id, sama seperti disambiguasi SPL/SOD
         // yang sudah dipakai di trxInsertUpdateRecord). Murni informasi, read-only.
+        // Hitung qty_kirim live utk BTM Draft (head.status = 0) agar qty ref selalu sinkron
+        // dengan Transfer Approved terbaru dikurangi BTM Approved lain. BTM Approved
+        // tetap membaca abx.qty_kirim historisnya.
+        $liveQtyKirimExpr = "
+            CASE
+                WHEN head.status = 0 AND head.id_kategori != 1 AND head.id_perusahaan != 2 THEN
+                    COALESCE((
+                        SELECT SUM(tbtsd.qty)
+                        FROM trans_barang_trf_so_det tbtsd
+                        INNER JOIN trans_barang_trf_header tbth ON tbth.id = tbtsd.id_header
+                        WHERE tbtsd.kode_sales_order = abx.kode_sales_order
+                          AND tbtsd.kode_ukuran = abx.kode_ukuran
+                          AND tbtsd.color = abx.color
+                          AND tbth.id_proses = head.id_proses
+                          AND tbth.id_cmt = head.id_cmt
+                          AND tbth.status = 1
+                          AND tbth.active = 1
+                          AND COALESCE(tbtsd.is_reject, 0) = 0
+                    ), 0)
+                    - COALESCE((
+                        SELECT SUM(tbmp.qty)
+                        FROM trans_barang_masuk_produksi tbmp
+                        INNER JOIN trans_barang_header tbh ON tbh.id = tbmp.id_header
+                        WHERE tbmp.kode_sales_order = abx.kode_sales_order
+                          AND tbmp.kode_ukuran = abx.kode_ukuran
+                          AND tbmp.color = abx.color
+                          AND tbh.id_proses = head.id_proses
+                          AND tbh.id_cmt = head.id_cmt
+                          AND tbh.id_perusahaan != 2
+                          AND LEFT(tbh.kode_transaksi, 3) = 'BTM'
+                          AND tbh.status = 1
+                          AND tbh.active = 1
+                          AND tbmp.id <> abx.id
+                    ), 0)
+                ELSE abx.qty_kirim
+            END
+        ";
+
         $builder->select("abx.id as id_mp,abx.qty, abx.kode_sales_order, abx.id_konsumen, abx.style, abx.deskripsi,
-                          abx.color,abx.amount, abx.tgl_scan, abx.print_type, cbx.nama as buyer, abx.kode_ukuran, abx.keterangan, abx.id_ref, abx.qty_kirim,
+                          abx.color,abx.amount, abx.tgl_scan, abx.print_type, cbx.nama as buyer, abx.kode_ukuran, abx.keterangan, abx.id_ref, ({$liveQtyKirimExpr}) as qty_kirim,
                           abx.nomor_mesin, abx.tgl_transaksi, abx.jam_mesin, abx.nilai_mesin, abx.harga,
-                          (abx.qty - abx.qty_kirim) as qty_sisa, abx.berat, abx.total_scanned,
+                          (abx.qty - ({$liveQtyKirimExpr})) as qty_sisa, abx.berat, abx.total_scanned,
                           COALESCE(abx.qty_qc, abx.qty) AS qty_qc,
                           COALESCE(abx.berat_qc, abx.berat) AS berat_qc,
                           tw.kode_walkorder,
@@ -1471,6 +1521,54 @@ class BarangMasukModel extends \App\Models\PrModel
 
 
         return $this->_data;
+    }
+
+    /**
+     * Hitung sisa qty transfer yang tersedia secara live:
+     * Total Transfer Approved (non-reject) dikurangi Total BTM Approved lain.
+     */
+    private function getLiveAvailableQtyKirim($kodeSalesOrder, $kodeUkuran, $color, $idProses, $idCmt, $excludeIdMp = null)
+    {
+        $trfRow = $this->db->query(
+            "SELECT COALESCE(SUM(tbtsd.qty), 0) AS total_trf
+             FROM trans_barang_trf_so_det tbtsd
+             INNER JOIN trans_barang_trf_header tbth ON tbth.id = tbtsd.id_header
+             WHERE tbtsd.kode_sales_order = ?
+               AND tbtsd.kode_ukuran = ?
+               AND tbtsd.color = ?
+               AND tbth.id_proses = ?
+               AND tbth.id_cmt = ?
+               AND tbth.status = 1
+               AND tbth.active = 1
+               AND COALESCE(tbtsd.is_reject, 0) = 0",
+            [$kodeSalesOrder, $kodeUkuran, $color, $idProses, $idCmt]
+        )->getRow();
+
+        $btmSql = "SELECT COALESCE(SUM(tbmp.qty), 0) AS total_btm
+                   FROM trans_barang_masuk_produksi tbmp
+                   INNER JOIN trans_barang_header tbh ON tbh.id = tbmp.id_header
+                   WHERE tbmp.kode_sales_order = ?
+                     AND tbmp.kode_ukuran = ?
+                     AND tbmp.color = ?
+                     AND tbh.id_proses = ?
+                     AND tbh.id_cmt = ?
+                     AND tbh.id_perusahaan != 2
+                     AND LEFT(tbh.kode_transaksi, 3) = 'BTM'
+                     AND tbh.status = 1
+                     AND tbh.active = 1";
+        $btmParams = [$kodeSalesOrder, $kodeUkuran, $color, $idProses, $idCmt];
+
+        if (!empty($excludeIdMp)) {
+            $btmSql .= " AND tbmp.id <> ?";
+            $btmParams[] = (int)$excludeIdMp;
+        }
+
+        $btmRow = $this->db->query($btmSql, $btmParams)->getRow();
+
+        $totalTrf = (float)($trfRow->total_trf ?? 0);
+        $totalBtm = (float)($btmRow->total_btm ?? 0);
+
+        return $totalTrf - $totalBtm;
     }
 
     /**

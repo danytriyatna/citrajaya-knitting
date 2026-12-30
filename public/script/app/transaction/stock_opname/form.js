@@ -71,7 +71,7 @@ $(function () {
                 <td class="text-center">${it.pack_name}</td>
                 <td class="text-end">${fmtNum(it.qty_akhir)}</td>
                 <td>
-                    <input type="number" step="0.01" class="form-control form-control-sm text-end inp-qty-fisik"
+                    <input type="text" inputmode="decimal" class="form-control form-control-sm text-end inp-qty-fisik"
                            value="${(parseFloat(it.qty_fisik) || 0).toFixed(2)}" ${isApproved ? 'disabled' : ''}>
                 </td>
                 <td class="text-end cell-selisih ${selCls}">${selTxt}</td>
@@ -151,7 +151,8 @@ $(function () {
         const it = allItems.find(x => itemKey(x) === key);
         if (!it) return;
 
-        const qFisik = parseFloat($(this).val());
+        const raw = ($(this).val() || '').toString().replace(',', '.').replace(/[^0-9.\-]/g, '');
+        const qFisik = parseFloat(raw);
         it.qty_fisik = isNaN(qFisik) ? 0 : qFisik;
         it.selisih = Math.round((it.qty_fisik - (parseFloat(it.qty_akhir) || 0)) * 100) / 100;
 
@@ -167,6 +168,12 @@ $(function () {
         }
         updateCounters();
         autoSaveRow(it);
+    });
+
+    $(document).on('blur', '.inp-qty-fisik', function () {
+        const raw = ($(this).val() || '').toString().replace(',', '.');
+        const num = parseFloat(raw);
+        $(this).val((isNaN(num) ? 0 : num).toFixed(2));
     });
 
     $(document).on('change', '.inp-ket-item', function () {
@@ -198,6 +205,36 @@ $(function () {
         if (parseInt($('#id_header').val(), 10) <= 0) {
             loadStock();
         }
+    });
+
+    $('#btn-cancel-opname').on('click', function () {
+        const idHdr = parseInt($('#id_header').val(), 10) || 0;
+        Swal.fire({
+            title: 'Batalkan Draft Stock Opname?',
+            text: idHdr > 0
+                ? 'Seluruh angka yang sudah tersimpan pada draft ini akan dihapus.'
+                : 'Penginputan akan dibatalkan dan kembali ke daftar Stock Opname.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc3545',
+            confirmButtonText: 'Ya, Batalkan',
+            cancelButtonText: 'Lanjut Isi'
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            if (idHdr <= 0) {
+                window.location.href = '/trans/stock-opname';
+                return;
+            }
+            $.post('/trans/stock-opname/cancel', { id_header: idHdr }, function (res) {
+                if (res.status) {
+                    Swal.fire('Dibatalkan', res.message, 'success').then(() => {
+                        window.location.href = '/trans/stock-opname';
+                    });
+                } else {
+                    Swal.fire('Gagal', res.message || 'Gagal membatalkan draft.', 'error');
+                }
+            }, 'json');
+        });
     });
 
     $('#btn-approve-opname').on('click', function () {

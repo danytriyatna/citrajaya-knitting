@@ -252,6 +252,31 @@ class StockOpname extends BaseController
         }
     }
 
+    public function cancel()
+    {
+        if (!$this->auth->loggedIn()) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Sesi habis, silakan login ulang.']);
+        }
+        $id = (int)$this->request->getPost('id_header');
+        if ($id <= 0) {
+            return $this->response->setJSON(['status' => true, 'message' => 'Penginputan dibatalkan.']);
+        }
+        $hdr = $this->mOpname->getData($id);
+        if (!$hdr) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Dokumen tidak ditemukan.']);
+        }
+        if ((int)$hdr->status === 1) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Dokumen sudah di-Approve dan tidak dapat dibatalkan.']);
+        }
+        $this->db->table('trans_stock_opname_header')->where('id', $id)->update([
+            'active' => 0,
+            'updated_by' => (int)$this->get_userid(),
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+        $this->mcommon->setLog($this->get_userid(), $this->MOD_ALIAS, $id, "Batalkan Draft Stock Opname {$hdr->kode_opname}");
+        return $this->response->setJSON(['status' => true, 'message' => "Draft {$hdr->kode_opname} berhasil dibatalkan."]);
+    }
+
     public function delete($idEnc = null)
     {
         if (!$this->auth->loggedIn()) {

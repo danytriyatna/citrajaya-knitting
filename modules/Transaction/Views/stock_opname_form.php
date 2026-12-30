@@ -43,6 +43,11 @@ $bulanNames = [
         </div>
         <div class="d-flex gap-2">
           <a href="/trans/stock-opname" class="btn btn-sm btn-secondary"><i class="fa fa-arrow-left me-1"></i> Kembali</a>
+          <?php if (!$isApproved) : ?>
+            <button type="button" id="btn-cancel-opname" class="btn btn-sm btn-danger">
+              <i class="fa fa-times-circle me-1"></i> Batalkan Draft
+            </button>
+          <?php endif; ?>
           <?php if (!$isApproved && $can_approve) : ?>
             <button type="button" id="btn-approve-opname" class="btn btn-sm btn-success">
               <i class="fa fa-check-circle me-1"></i> Approve &amp; Posting Stok
@@ -150,5 +155,5 @@ $bulanNames = [
 <?= $this->endSection('content'); ?>
 
 <?= $this->section('script'); ?>
-<script src="script/app/transaction/stock_opname/form.js"></script>
+<script src="script/app/transaction/stock_opname/form.js?v=<?= time() ?>"></script>
 <?= $this->endSection('script'); ?>

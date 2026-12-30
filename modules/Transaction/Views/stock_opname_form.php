@@ -124,17 +124,17 @@ $bulanNames = [
       </div>
 
       <div class="table-responsive" style="max-height: 62vh; overflow-y: auto;">
-        <table class="table table-sm table-bordered table-hover align-middle mb-0" id="tbl-opname-detail">
+        <table class="table table-sm table-bordered table-hover align-middle mb-0" id="tbl-opname-detail" style="table-layout: fixed; width: 100%;">
           <thead class="table-light sticky-top">
             <tr>
-              <th class="text-center" style="width:4%;">No</th>
-              <th style="width:22%;">Barang</th>
-              <th style="width:8%;">Lot</th>
-              <th class="text-center" style="width:5%;">Pack</th>
-              <th class="text-end" style="width:9%;">Qty Akhir</th>
-              <th class="text-end" style="width:12%;">Qty Penyesuaian (Fisik)</th>
-              <th class="text-end" style="width:8%;">Selisih</th>
-              <th style="width:32%;">Keterangan</th>
+              <th class="text-center" style="width:48px;">No</th>
+              <th style="width:27%;">Barang</th>
+              <th style="width:95px;">Lot</th>
+              <th class="text-center" style="width:60px;">Pack</th>
+              <th class="text-end" style="width:110px;">Qty Akhir</th>
+              <th class="text-end" style="width:135px; white-space:normal; line-height:1.15;">Qty Penyesuaian<br><small class="fw-normal">(Fisik)</small></th>
+              <th class="text-end" style="width:110px;">Selisih</th>
+              <th>Keterangan</th>
             </tr>
           </thead>
           <tbody>

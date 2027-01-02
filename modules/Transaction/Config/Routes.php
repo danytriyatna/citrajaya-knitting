@@ -116,6 +116,7 @@ $routes->group('trans/stock-opname', ['namespace' => 'Modules\Transaction\Contro
   $routes->post('approve', 'StockOpname::approve');
   $routes->post('cancel', 'StockOpname::cancel');
   $routes->get('print/(:any)', 'StockOpname::print/$1');
+  $routes->post('print-worksheet', 'StockOpname::printWorksheet');
   $routes->get('delete/(:any)', 'StockOpname::delete/$1');
 });
 

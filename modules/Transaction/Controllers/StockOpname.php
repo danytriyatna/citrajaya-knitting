@@ -326,6 +326,52 @@ class StockOpname extends BaseController
         exit;
     }
 
+    public function printWorksheet()
+    {
+        if (!$this->auth->loggedIn()) {
+            return redirect()->to('/auth/login');
+        }
+
+        $itemsJson  = (string)$this->request->getPost('items_json');
+        $items      = json_decode($itemsJson, true);
+        if (!is_array($items)) {
+            $items = [];
+        }
+
+        $idGudang   = (int)$this->request->getPost('id_gudang');
+        $idJenis    = (int)$this->request->getPost('id_jenis_barang');
+        $tanggal    = $this->request->getPost('tanggal') ?: date('Y-m-d');
+        $kodeOpname = trim((string)$this->request->getPost('kode_opname')) ?: 'Draft Baru';
+        $ket        = trim((string)$this->request->getPost('keterangan')) ?: '-';
+        $bulan      = (int)$this->request->getPost('bulan') ?: (int)date('n');
+        $tahun      = (int)$this->request->getPost('tahun') ?: (int)date('Y');
+
+        $gudangRow = $idGudang > 0 ? $this->mGudang->find($idGudang) : null;
+        $jenisRow  = $idJenis > 0 ? $this->mJenisBarang->find($idJenis) : null;
+
+        $this->data['meta'] = [
+            'kode_opname' => $kodeOpname,
+            'tanggal' => $tanggal,
+            'bulan' => $bulan,
+            'tahun' => $tahun,
+            'nama_gudang' => is_array($gudangRow) ? ($gudangRow['nama_gudang'] ?? '-') : ($gudangRow->nama_gudang ?? '-'),
+            'nama_jenis_barang' => $idJenis > 0
+                ? (is_array($jenisRow) ? ($jenisRow['nama_jenis_barang'] ?? '-') : ($jenisRow->nama_jenis_barang ?? '-'))
+                : 'Semua Jenis Barang',
+            'keterangan' => $ket,
+        ];
+        $this->data['items'] = $items;
+
+        $html = view($this->views . '\stock_opname_worksheet_print', $this->data);
+
+        $dompdf = new \Dompdf\Dompdf();
+        $dompdf->setPaper('A4', 'portrait');
+        $dompdf->loadHtml($html);
+        $dompdf->render();
+        $dompdf->stream("kertas_kerja_stock_opname.pdf", ['Attachment' => false]);
+        exit;
+    }
+
     public function cancel()
     {
         if (!$this->auth->loggedIn()) {

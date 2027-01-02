@@ -32,10 +32,44 @@ $(function () {
         return `${it.id_barang}|${it.lot_no}|${it.pack_id}`;
     }
 
+    function checklistStorageKey() {
+        return `opname_chk_${$('#id_header').val() || 0}_${$('#id_gudang').val() || 0}_${$('#id_jenis_barang').val() || 'all'}`;
+    }
+
+    function saveChecklistState() {
+        try {
+            const unchecked = allItems.filter(it => !it.is_checked).map(itemKey);
+            sessionStorage.setItem(checklistStorageKey(), JSON.stringify({
+                mode: 'unchecked',
+                keys: unchecked
+            }));
+        } catch (e) {}
+    }
+
+    function restoreChecklistState() {
+        let uncheckedSet = null;
+        try {
+            const raw = sessionStorage.getItem(checklistStorageKey());
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && Array.isArray(parsed.keys)) {
+                    uncheckedSet = new Set(parsed.keys);
+                }
+            }
+        } catch (e) {}
+
+        allItems.forEach(it => {
+            it.is_checked = uncheckedSet ? !uncheckedSet.has(itemKey(it)) : true;
+        });
+    }
+
     function updateCounters() {
         $('#sum-total-rows').text(allItems.length);
         const diffCount = allItems.filter(it => Math.abs(parseFloat(it.selisih) || 0) > 0.001).length;
         $('#sum-diff-rows').text(diffCount);
+        const checkedCount = allItems.filter(it => it.is_checked).length;
+        $('#sum-checked-rows').text(checkedCount);
+        $('#chk-all-opname').prop('checked', allItems.length > 0 && checkedCount === allItems.length);
     }
 
     function renderTable() {
@@ -51,7 +85,7 @@ $(function () {
             );
 
         if (filtered.length === 0) {
-            tbody.append('<tr><td colspan="8" class="text-center text-muted py-4">Tidak ada data stok yang cocok.</td></tr>');
+            tbody.append('<tr><td colspan="9" class="text-center text-muted py-4">Tidak ada data stok yang cocok.</td></tr>');
             updateCounters();
             return;
         }
@@ -66,6 +100,9 @@ $(function () {
             const tr = document.createElement('tr');
             tr.dataset.key = key;
             tr.innerHTML = `
+                <td class="text-center">
+                    <input type="checkbox" class="form-check-input chk-item-opname" ${it.is_checked ? 'checked' : ''} ${isApproved ? 'disabled' : ''}>
+                </td>
                 <td class="text-center">${idx + 1}</td>
                 <td><span class="fw-semibold">${it.kode_barang}</span> - ${it.nama_barang}</td>
                 <td>${it.lot_no}</td>
@@ -89,7 +126,7 @@ $(function () {
 
     function loadStock() {
         const tbody = $('#tbl-opname-detail tbody');
-        tbody.html('<tr><td colspan="8" class="text-center text-muted py-4"><i class="fa fa-spinner fa-spin me-1"></i> Memuat data persediaan...</td></tr>');
+        tbody.html('<tr><td colspan="9" class="text-center text-muted py-4"><i class="fa fa-spinner fa-spin me-1"></i> Memuat data persediaan...</td></tr>');
 
         $.post('/trans/stock-opname/load-stock', {
             id_header: $('#id_header').val(),
@@ -97,13 +134,14 @@ $(function () {
             id_jenis_barang: $('#id_jenis_barang').val()
         }, function (res) {
             if (!res.status) {
-                tbody.html(`<tr><td colspan="8" class="text-center text-danger py-4">${res.message || 'Gagal memuat data.'}</td></tr>`);
+                tbody.html(`<tr><td colspan="9" class="text-center text-danger py-4">${res.message || 'Gagal memuat data.'}</td></tr>`);
                 return;
             }
             allItems = Array.isArray(res.data) ? res.data : [];
+            restoreChecklistState();
             renderTable();
         }, 'json').fail(function () {
-            tbody.html('<tr><td colspan="8" class="text-center text-danger py-4">Gagal menghubungi server.</td></tr>');
+            tbody.html('<tr><td colspan="9" class="text-center text-danger py-4">Gagal menghubungi server.</td></tr>');
         });
     }
 
@@ -254,6 +292,57 @@ $(function () {
         } finally {
             btn.prop('disabled', false);
         }
+    });
+
+    $(document).on('change', '.chk-item-opname', function () {
+        const key = $(this).closest('tr').data('key');
+        const it = allItems.find(x => itemKey(x) === key);
+        if (!it) return;
+        it.is_checked = $(this).is(':checked');
+        saveChecklistState();
+        updateCounters();
+    });
+
+    $('#chk-all-opname').on('change', function () {
+        const checked = $(this).is(':checked');
+        allItems.forEach(it => { it.is_checked = checked; });
+        saveChecklistState();
+        renderTable();
+    });
+
+    $('#btn-select-all-opname').on('click', function () {
+        allItems.forEach(it => { it.is_checked = true; });
+        saveChecklistState();
+        renderTable();
+    });
+
+    $('#btn-clear-all-opname').on('click', function () {
+        allItems.forEach(it => { it.is_checked = false; });
+        saveChecklistState();
+        renderTable();
+    });
+
+    $('#btn-print-worksheet').on('click', function () {
+        const selected = allItems.filter(it => it.is_checked).map(it => ({
+            kode_barang: it.kode_barang,
+            nama_barang: it.nama_barang,
+            lot_no: it.lot_no,
+            pack_name: it.pack_name,
+            qty_akhir: it.qty_akhir
+        }));
+        if (selected.length === 0) {
+            toastr.warning('Pilih minimal 1 barang untuk dicetak pada Kertas Kerja.');
+            return;
+        }
+        $('#ws_id_gudang').val($('#id_gudang').val());
+        $('#ws_id_jenis_barang').val($('#id_jenis_barang').val());
+        $('#ws_bulan').val($('#opname_bulan').val());
+        $('#ws_tahun').val($('#opname_tahun').val());
+        $('#ws_tanggal').val($('#opname_tanggal').val());
+        $('#ws_kode_opname').val($('#kode-opname-badge').text());
+        $('#ws_keterangan').val($('#opname_keterangan').val());
+        $('#ws_items_json').val(JSON.stringify(selected));
+        $('#frm-print-worksheet').submit();
     });
 
     $('#btn-cancel-opname').on('click', function () {

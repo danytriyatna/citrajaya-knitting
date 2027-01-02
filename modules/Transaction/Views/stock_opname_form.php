@@ -43,9 +43,14 @@ $bulanNames = [
         </div>
         <div class="d-flex gap-2">
           <a href="/trans/stock-opname" class="btn btn-sm btn-secondary"><i class="fa fa-arrow-left me-1"></i> Kembali</a>
+          <?php if (!$isApproved) : ?>
+            <button type="button" id="btn-print-worksheet" class="btn btn-sm btn-dark">
+              <i class="fa fa-file-pdf me-1"></i> Print Kertas Kerja
+            </button>
+          <?php endif; ?>
           <a href="<?= $isDraftSaved ? ('/trans/stock-opname/print/' . encrypt($id_header)) : '#' ?>" target="_blank" id="btn-print-opname"
              class="btn btn-sm btn-info text-white <?= $isDraftSaved ? '' : 'd-none' ?>">
-            <i class="fa fa-print me-1"></i> Cetak
+            <i class="fa fa-print me-1"></i> Print Stock Opname
           </a>
           <?php if (!$isApproved) : ?>
             <button type="button" id="btn-cancel-opname" class="btn btn-sm btn-danger">
@@ -129,8 +134,14 @@ $bulanNames = [
             <input type="text" id="tb-search-opname" class="form-control" placeholder="Cari Kode / Nama Barang atau Nomor Lot...">
           </div>
         </div>
-        <div class="col-md-7 text-md-end small">
-          <span class="me-3">Total Baris: <strong id="sum-total-rows">0</strong></span>
+        <div class="col-md-7 d-flex justify-content-md-end align-items-center gap-2 small flex-wrap">
+          <?php if (!$isApproved) : ?>
+            <button type="button" id="btn-select-all-opname" class="btn btn-xs btn-outline-primary py-0 px-2">Select All</button>
+            <button type="button" id="btn-clear-all-opname" class="btn btn-xs btn-outline-secondary py-0 px-2">Clear All</button>
+            <span class="ms-1">Terpilih: <strong id="sum-checked-rows" class="text-dark">0</strong></span>
+            <span class="text-muted">|</span>
+          <?php endif; ?>
+          <span class="me-2">Total Baris: <strong id="sum-total-rows">0</strong></span>
           <span>Item Berselisih: <strong id="sum-diff-rows" class="text-primary">0</strong></span>
         </div>
       </div>
@@ -139,8 +150,11 @@ $bulanNames = [
         <table class="table table-sm table-bordered table-hover align-middle mb-0" id="tbl-opname-detail" style="table-layout: fixed; width: 100%;">
           <thead class="table-light sticky-top">
             <tr>
+              <th class="text-center" style="width:36px;">
+                <input type="checkbox" id="chk-all-opname" checked <?= $isApproved ? 'disabled' : '' ?>>
+              </th>
               <th class="text-center" style="width:48px;">No</th>
-              <th style="width:27%;">Barang</th>
+              <th style="width:26%;">Barang</th>
               <th style="width:95px;">Lot</th>
               <th class="text-center" style="width:60px;">Pack</th>
               <th class="text-end" style="width:110px;">Qty Akhir</th>
@@ -151,11 +165,21 @@ $bulanNames = [
           </thead>
           <tbody>
             <tr>
-              <td colspan="8" class="text-center text-muted py-4">Memuat data persediaan...</td>
+              <td colspan="9" class="text-center text-muted py-4">Memuat data persediaan...</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <form id="frm-print-worksheet" method="POST" action="/trans/stock-opname/print-worksheet" target="_blank" class="d-none">
+        <input type="hidden" name="id_gudang" id="ws_id_gudang">
+        <input type="hidden" name="id_jenis_barang" id="ws_id_jenis_barang">
+        <input type="hidden" name="bulan" id="ws_bulan">
+        <input type="hidden" name="tahun" id="ws_tahun">
+        <input type="hidden" name="tanggal" id="ws_tanggal">
+        <input type="hidden" name="kode_opname" id="ws_kode_opname">
+        <input type="hidden" name="keterangan" id="ws_keterangan">
+        <input type="hidden" name="items_json" id="ws_items_json">
+      </form>
     </div>
   </div>
 </div>

@@ -28,6 +28,19 @@ $(function () {
 
     const fmtNum = (n) => (parseFloat(n) || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+    function showProcessLoading(title, text) {
+        Swal.fire({
+            title: title,
+            text: text,
+            allowOutsideClick: false,
+            allowEscapeKey: false,
+            showConfirmButton: false,
+            didOpen: () => {
+                Swal.showLoading();
+            }
+        });
+    }
+
     function itemKey(it) {
         return `${it.id_barang}|${it.lot_no}|${it.pack_id}`;
     }
@@ -126,6 +139,9 @@ $(function () {
 
     function loadStock() {
         const tbody = $('#tbl-opname-detail tbody');
+        const btnLoad = $('#btn-load-stock');
+        const origLoadHtml = btnLoad.html();
+        btnLoad.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-1"></i> Memuat...');
         tbody.html('<tr><td colspan="9" class="text-center text-muted py-4"><i class="fa fa-spinner fa-spin me-1"></i> Memuat data persediaan...</td></tr>');
 
         $.post('/trans/stock-opname/load-stock', {
@@ -142,6 +158,8 @@ $(function () {
             renderTable();
         }, 'json').fail(function () {
             tbody.html('<tr><td colspan="9" class="text-center text-danger py-4">Gagal menghubungi server.</td></tr>');
+        }).always(function () {
+            btnLoad.prop('disabled', false).html(origLoadHtml);
         });
     }
 
@@ -253,9 +271,18 @@ $(function () {
     });
 
     $('#btn-save-draft').on('click', async function () {
-        const btn = $(this).prop('disabled', true);
+        const btn = $(this);
+        const origHtml = btn.html();
+        btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-1"></i> Menyimpan...');
         const isAddPage = window.location.pathname.indexOf('/trans/stock-opname/form/') === -1;
         const keys = Object.keys(pendingItems);
+
+        showProcessLoading(
+            'Menyimpan Draft...',
+            keys.length > 0
+                ? `Menyimpan ${keys.length} perubahan item & header dokumen.`
+                : 'Menyimpan dokumen draft Stock Opname.'
+        );
 
         try {
             for (const k of keys) {
@@ -290,7 +317,7 @@ $(function () {
         } catch (e) {
             Swal.fire('Gagal', 'Terjadi kesalahan saat menyimpan draft.', 'error');
         } finally {
-            btn.prop('disabled', false);
+            btn.prop('disabled', false).html(origHtml);
         }
     });
 
@@ -363,6 +390,8 @@ $(function () {
                 window.location.href = '/trans/stock-opname';
                 return;
             }
+            const btn = $('#btn-cancel-opname').prop('disabled', true);
+            showProcessLoading('Membatalkan Draft...', 'Sedang menghapus draft Stock Opname.');
             $.post('/trans/stock-opname/cancel', { id_header: idHdr }, function (res) {
                 if (res.status) {
                     Swal.fire('Dibatalkan', res.message, 'success').then(() => {
@@ -371,7 +400,11 @@ $(function () {
                 } else {
                     Swal.fire('Gagal', res.message || 'Gagal membatalkan draft.', 'error');
                 }
-            }, 'json');
+            }, 'json').fail(function () {
+                Swal.fire('Gagal', 'Gagal menghubungi server saat membatalkan draft.', 'error');
+            }).always(function () {
+                btn.prop('disabled', false);
+            });
         });
     });
 
@@ -391,6 +424,11 @@ $(function () {
             cancelButtonText: 'Batal'
         }).then((result) => {
             if (!result.isConfirmed) return;
+            const btn = $('#btn-approve-opname').prop('disabled', true);
+            showProcessLoading(
+                'Memposting Stock Opname...',
+                `Sedang memposting ${diffCount} item ke kartu stok & menyinkronkan Stock Balance. Mohon tunggu...`
+            );
             $.post('/trans/stock-opname/approve', { id_header: idHdr }, function (res) {
                 if (res.status) {
                     Swal.fire('Berhasil', res.message, 'success').then(() => {
@@ -399,7 +437,11 @@ $(function () {
                 } else {
                     Swal.fire('Gagal', res.message || 'Gagal approve Stock Opname.', 'error');
                 }
-            }, 'json');
+            }, 'json').fail(function () {
+                Swal.fire('Gagal', 'Gagal menghubungi server saat approve Stock Opname.', 'error');
+            }).always(function () {
+                btn.prop('disabled', false);
+            });
         });
     });
 

@@ -326,6 +326,7 @@ class StockOpnameModel extends \App\Models\PrModel
             ->get()->getResult();
 
         $postedCount = 0;
+        $syncTargets = [];
         foreach ($details as $d) {
             $selisih = round((float)$d->selisih, 2);
             if (abs($selisih) <= 0.001) {
@@ -390,6 +391,7 @@ class StockOpnameModel extends \App\Models\PrModel
                 'lot_no' => $lotNo,
                 'pack_id' => $packId,
             ]);
+            $syncTargets[] = [$idBarang, $lotNo, $idGudang, (int)$hdr->tahun, (int)$hdr->bulan, $packId];
             $postedCount++;
         }
 
@@ -404,6 +406,13 @@ class StockOpnameModel extends \App\Models\PrModel
         $this->db->transComplete();
         if ($this->db->transStatus() === false) {
             throw new \Exception('Gagal memposting Stock Opname ke kartu stok.');
+        }
+
+        if (!empty($syncTargets)) {
+            $mPersediaan = new LaporanPersediaanModel();
+            foreach ($syncTargets as $st) {
+                $mPersediaan->syncSingleLotHistory($st[0], $st[1], $st[2], $st[3], $st[4], $st[5]);
+            }
         }
 
         return [

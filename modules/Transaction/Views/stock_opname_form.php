@@ -51,8 +51,8 @@ $bulanNames = [
               <i class="fa fa-save me-1"></i> Simpan Draft
             </button>
           <?php endif; ?>
-          <?php if ($isDraftSaved && !$isApproved && $can_approve) : ?>
-            <button type="button" id="btn-approve-opname" class="btn btn-sm btn-success">
+          <?php if (!$isApproved && $can_approve) : ?>
+            <button type="button" id="btn-approve-opname" class="btn btn-sm btn-success <?= $isDraftSaved ? '' : 'd-none' ?>">
               <i class="fa fa-check-circle me-1"></i> Approve &amp; Posting Stok
             </button>
           <?php endif; ?>

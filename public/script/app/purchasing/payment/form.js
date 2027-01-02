@@ -500,12 +500,12 @@ function loadAvailableCredits(idVendorEnc, poRows) {
                 if (nom <= 0 || nom > sisaKredit + 0.01) {
                     return Swal.fire({ text: 'Nominal alokasi tidak valid atau melebihi sisa kredit.', icon: 'warning', timer: 2000, showConfirmButton: false });
                 }
-                const allRows = dtListPayment.getRows();
-                const rowObj = allRows.find(r => String(r.getData().id_po) === String(targetPo));
-                if (!rowObj) {
+                const allData = dtListPayment.getData();
+                const targetIdx = allData.findIndex(item => String(item.id_po) === String(targetPo));
+                if (targetIdx === -1) {
                     return Swal.fire({ text: 'Baris PO tujuan tidak ditemukan pada tabel pembayaran.', icon: 'error', timer: 2000, showConfirmButton: false });
                 }
-                const d = rowObj.getData();
+                const d = allData[targetIdx];
                 const curSisa = parseFloat(d.sisa_bayar) || 0;
                 if (nom > curSisa) {
                     nom = curSisa;
@@ -517,16 +517,12 @@ function loadAvailableCredits(idVendorEnc, poRows) {
                 const newAlloc = (parseFloat(d.retur_alokasi) || 0) + nom;
                 const newSisa  = Math.max(0, curSisa - nom);
 
-                const applyResult = rowObj.update({ retur_amount: newRetur, retur_alokasi: newAlloc, sisa_bayar: newSisa });
-                const finishUpdate = () => {
-                    if (typeof rowObj.reformat === 'function') rowObj.reformat();
+                allData[targetIdx].retur_amount = newRetur;
+                allData[targetIdx].retur_alokasi = newAlloc;
+                allData[targetIdx].sisa_bayar = newSisa;
+                dtListPayment.replaceData(allData).then(() => {
                     dtListPayment.redraw(true);
-                };
-                if (applyResult && typeof applyResult.then === 'function') {
-                    applyResult.then(finishUpdate);
-                } else {
-                    finishUpdate();
-                }
+                });
 
                 creditAllocations.push({ id_retur: cr.id, id_po: targetPo, nominal: nom });
                 btn.prop('disabled', true).text('Dialokasikan').removeClass('btn-primary').addClass('btn-success');

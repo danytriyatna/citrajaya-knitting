@@ -83,26 +83,29 @@ $(function () {
         });
     }
 
+    function getFilteredItems() {
+        const q = ($('#tb-search-opname').val() || '').trim().toLowerCase();
+        if (q === '') return allItems;
+        return allItems.filter(it =>
+            (it.kode_barang || '').toLowerCase().includes(q) ||
+            (it.nama_barang || '').toLowerCase().includes(q) ||
+            (it.lot_no || '').toLowerCase().includes(q)
+        );
+    }
+
     function updateCounters() {
         $('#sum-total-rows').text(allItems.length);
         const diffCount = allItems.filter(it => Math.abs(parseFloat(it.selisih) || 0) > 0.001).length;
         $('#sum-diff-rows').text(diffCount);
         const checkedCount = allItems.filter(it => it.is_checked).length;
         $('#sum-checked-rows').text(checkedCount);
-        $('#chk-all-opname').prop('checked', allItems.length > 0 && checkedCount === allItems.length);
+        const visible = getFilteredItems();
+        $('#chk-all-opname').prop('checked', visible.length > 0 && visible.every(it => it.is_checked));
     }
 
     function renderTable() {
-        const q = ($('#tb-search-opname').val() || '').trim().toLowerCase();
         const tbody = $('#tbl-opname-detail tbody').empty();
-
-        const filtered = q === ''
-            ? allItems
-            : allItems.filter(it =>
-                (it.kode_barang || '').toLowerCase().includes(q) ||
-                (it.nama_barang || '').toLowerCase().includes(q) ||
-                (it.lot_no || '').toLowerCase().includes(q)
-            );
+        const filtered = getFilteredItems();
 
         if (filtered.length === 0) {
             tbody.append('<tr><td colspan="9" class="text-center text-muted py-4">Tidak ada data stok yang cocok.</td></tr>');
@@ -339,7 +342,7 @@ $(function () {
 
     $('#chk-all-opname').on('change', function () {
         const checked = $(this).is(':checked');
-        allItems.forEach(it => { it.is_checked = checked; });
+        getFilteredItems().forEach(it => { it.is_checked = checked; });
         saveChecklistState();
         renderTable();
     });

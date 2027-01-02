@@ -136,9 +136,7 @@ $bulanNames = [
         </div>
         <div class="col-md-7 d-flex justify-content-md-end align-items-center gap-2 small flex-wrap">
           <?php if (!$isApproved) : ?>
-            <button type="button" id="btn-select-all-opname" class="btn btn-xs btn-outline-primary py-0 px-2">Select All</button>
-            <button type="button" id="btn-clear-all-opname" class="btn btn-xs btn-outline-secondary py-0 px-2">Clear All</button>
-            <span class="ms-1">Terpilih: <strong id="sum-checked-rows" class="text-dark">0</strong></span>
+            <span>Terpilih: <strong id="sum-checked-rows" class="text-dark">0</strong></span>
             <span class="text-muted">|</span>
           <?php endif; ?>
           <span class="me-2">Total Baris: <strong id="sum-total-rows">0</strong></span>

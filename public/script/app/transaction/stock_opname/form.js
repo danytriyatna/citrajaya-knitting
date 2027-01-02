@@ -344,18 +344,6 @@ $(function () {
         renderTable();
     });
 
-    $('#btn-select-all-opname').on('click', function () {
-        allItems.forEach(it => { it.is_checked = true; });
-        saveChecklistState();
-        renderTable();
-    });
-
-    $('#btn-clear-all-opname').on('click', function () {
-        allItems.forEach(it => { it.is_checked = false; });
-        saveChecklistState();
-        renderTable();
-    });
-
     $('#btn-print-worksheet').on('click', function () {
         const selected = allItems.filter(it => it.is_checked).map(it => ({
             kode_barang: it.kode_barang,

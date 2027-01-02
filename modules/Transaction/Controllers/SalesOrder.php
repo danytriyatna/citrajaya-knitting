@@ -2384,7 +2384,7 @@ class SalesOrder extends BaseController
             return $this->response->setJSON(['status' => false, 'message' => 'Sales Order Draft tidak dapat langsung di-Close. Mohon Approve terlebih dahulu.']);
         }
 
-        $this->mSalesOrder->updateRecord($this->mSalesOrder->table, ['status' => $newStatus], 'id', $id);
+        $this->mSalesOrder->updateRecord($this->mSalesOrder->table, ['status' => $newStatus, 'status_manual' => 1], 'id', $id);
         $statusLabel = $newStatus === 3 ? 'Closed' : 'Approved (Open)';
         $this->mcommon->setLog($this->auth->getUserId(), $this->MOD_ALIAS, $id, "Update Status SO ke {$statusLabel}");
 

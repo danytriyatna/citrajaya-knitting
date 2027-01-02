@@ -125,6 +125,9 @@ class SalesOrderModel extends \App\Models\PrModel
             // Draft SO tidak dievaluasi
             return null;
         }
+        if (isset($so->status_manual) && (int)$so->status_manual === 1) {
+            return (int)$so->status;
+        }
 
         // 1. Total Qty SO & Total Nilai SO
         $stmtUk = $this->db->query("

@@ -205,9 +205,11 @@ class PurchasePayment extends BaseController
     $totalBayar = $this->request->getPost('totalBayar');
     $hutang = $this->request->getPost('hutang');
     $diskon = $this->request->getPost('diskon');
+    $totalRetur = (float)($this->request->getPost('totalRetur') ?? 0);
     // $grandTotal = $this->request->getPost('grandTotal');
     $sisaBayar = $this->request->getPost('sisaBayar');
     $dataDetail = $this->request->getPost('data');
+    $creditAllocations = json_decode((string)$this->request->getPost('creditAllocations'), true) ?: [];
     $buttonType = $this->request->getPost('buttonType');
     $approve_status = 0;
     if (isset($buttonType) && $buttonType == "approve") {
@@ -231,6 +233,7 @@ class PurchasePayment extends BaseController
       "sisa_bayar" => $sisaBayar,
       "hutang" => $hutang,
       "diskon" => $diskon,
+      "total_retur" => $totalRetur,
       // "grand_total" => $totalBayar + $diskon,
       "status" => $approve_status
     ];
@@ -241,7 +244,7 @@ class PurchasePayment extends BaseController
       $dataHeader['created_at'] = date("Y-m-d H:i:s");
       $dataHeader['created_by'] = $this->get_userid();
     }
-    $res = $this->mRef->trxInsertUpdateRecord($dataHeader, $id, $dataDetail, $approve_status);
+    $res = $this->mRef->trxInsertUpdateRecord($dataHeader, $id, $dataDetail, $approve_status, $creditAllocations);
     if ($res) {
       $status = true;
       $msg = "Data berhasil disimpan!";
@@ -252,6 +255,21 @@ class PurchasePayment extends BaseController
 
     return $this->response->setJSON($build_array);
   }
+
+  public function availableCredits()
+  {
+    $idVendorRaw = $this->request->getGet('idVendor');
+    $idVendor = !empty($idVendorRaw) ? (int)decrypt($idVendorRaw) : 0;
+    if ($idVendor <= 0) {
+      return $this->response->setJSON(['status' => true, 'data' => []]);
+    }
+    $mReturn = new \Modules\Purchasing\Models\PurchaseReturnModel();
+    return $this->response->setJSON([
+      'status' => true,
+      'data' => $mReturn->getAvailableCreditsByVendor($idVendor),
+    ]);
+  }
+
   public function print($id = null)
   {
     if (!$this->auth->loggedIn()) {

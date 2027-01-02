@@ -23,6 +23,19 @@ $routes->group('purchasing/receive-item', ['namespace' => 'Modules\Purchasing\Co
   $routes->get('check-lot', 'ReceiveItem::checkLotsNo');
 });
 
+$routes->group('purchasing/purchase-return', ['namespace' => 'Modules\Purchasing\Controllers'], static function ($routes) {
+  $routes->get('/', 'PurchaseReturn::index');
+  $routes->post('list', 'PurchaseReturn::lists');
+  $routes->get('form', 'PurchaseReturn::form');
+  $routes->get('form/(:any)', 'PurchaseReturn::form/$1');
+  $routes->get('receive-list', 'PurchaseReturn::receiveList');
+  $routes->get('receive-items/(:num)', 'PurchaseReturn::receiveItems/$1');
+  $routes->post('save', 'PurchaseReturn::save');
+  $routes->post('approve', 'PurchaseReturn::approve');
+  $routes->get('print/(:any)', 'PurchaseReturn::print/$1');
+  $routes->get('delete/(:any)', 'PurchaseReturn::delete/$1');
+});
+
 $routes->group('purchasing/purchase-payment', ['namespace' => 'Modules\Purchasing\Controllers'], static function ($routes) {
   $routes->get('/', 'PurchasePayment::index');
   $routes->get('print/(:any)', 'PurchasePayment::print/$1');
@@ -31,4 +44,5 @@ $routes->group('purchasing/purchase-payment', ['namespace' => 'Modules\Purchasin
   $routes->post('save', 'PurchasePayment::save');
   $routes->get('form/(:any)', 'PurchasePayment::form/$1');
   $routes->get('list-payment', 'PurchasePayment::getDataPayment');
+  $routes->get('available-credits', 'PurchasePayment::availableCredits');
 });

@@ -143,7 +143,7 @@ class PaymentModel extends \App\Models\PrModel
         return $this->_data;
     }
 
-    function trxInsertUpdateRecord($data, $id, $detail, $approve_status)
+    function trxInsertUpdateRecord($data, $id, $detail, $approve_status, $creditAllocations = [])
     {
         $this->db->transStart();
         try {
@@ -166,47 +166,73 @@ class PaymentModel extends \App\Models\PrModel
             ];
 
             foreach ($detail as $rowData) {
-                if (!empty($rowData['total_bayar'])) {
+                $rowBayar = (float)($rowData['total_bayar'] ?? 0);
+                $rowRetur = (float)($rowData['retur_amount'] ?? 0);
+                $rowReturAlloc = (float)($rowData['retur_alokasi'] ?? 0);
+                if ($rowBayar > 0 || $rowReturAlloc > 0) {
                     $dataDetail = [
                         "po_no" => $rowData['po_no'],
                         "po_date" => !empty($rowData['po_date']) ? date('Y-m-d', strtotime($rowData['po_date'])) : null,
                         "do_date" => !empty($rowData['do_date']) ? date('Y-m-d', strtotime($rowData['do_date'])) : null,
                         "hutang" => !empty($rowData['hutang']) ? $rowData['hutang'] : 0,
                         "sisa_bayar" => !empty($rowData['sisa_bayar']) ? $rowData['sisa_bayar'] : 0,
-                        "total_bayar" => !empty($rowData['total_bayar']) ? $rowData['total_bayar'] : 0,
+                        "total_bayar" => $rowBayar,
                         "diskon" => !empty($rowData['diskon']) ? $rowData['diskon'] : 0,
-                        // "grand_total" => !empty($rowData['diskon']) ? $rowData['total_bayar'] - $rowData['diskon'] : $rowData['total_bayar'],
-                        "grand_total" => !empty($rowData['diskon']) ? $rowData['total_bayar'] + $rowData['diskon'] : $rowData['total_bayar'],
+                        "retur_amount" => $rowRetur,
+                        "grand_total" => !empty($rowData['diskon']) ? $rowBayar + $rowData['diskon'] : $rowBayar,
                         "qty" => !empty($rowData['qty']) ? $rowData['qty'] : 0,
                         "qty_receive" => !empty($rowData['qty_receive']) ? $rowData['qty_receive'] : 0,
-                        // "id_po" => !empty($rowData['id_header']) ? $rowData['id_header'] : null,
                         "id_po" => !empty($rowData['id_po']) ? $rowData['id_po'] : null,
                         "id_header" => $id,
-
                     ];
 
                     $this->insertRecordGetid($this->tblDet, $dataDetail);
-                    $arrParam =  [
-                        "id" => $rowData['id_po'],
+                    $arrParam = ["id" => $rowData['id_po']];
+                    $poRow = $this->db->table($this->tblPoHeader)->where('id', (int)$rowData['id_po'])->get()->getRow();
+                    $getRemaining = $this->getDataDetailRemaining($rowData['id_po']);
+                    $bayar = isset($getRemaining) ? (float)$getRemaining->grand_total : $rowBayar;
+                    $diskon = !empty($rowData['diskon']) ? (float)$rowData['diskon'] : 0;
+                    $newPoRetur = (float)($poRow->total_retur ?? 0) + ($approve_status == 1 ? $rowReturAlloc : 0);
+                    $hutang = (float)($poRow->total ?? ($rowData['hutang'] ?? 0));
+                    $status = (($bayar + $newPoRetur) >= $hutang) ? 2 : 1;
+
+                    $poUpdate = [
+                        "status" => $status,
+                        "total_payment" => $bayar > 0 ? $bayar : ($poRow->total_payment ?? null),
+                        "diskon" => $diskon > 0 ? $diskon : ($poRow->diskon ?? null),
                     ];
-                    $status = 1;
-                    $totalPayment = !empty($rowData['total_bayar']) ? $rowData['total_bayar'] : 0;
-                    $hutang = !empty($rowData['hutang']) ? $rowData['hutang'] : 0;
-                    if ($totalPayment >= $hutang) {
-                        $status = 2;
+                    if ($approve_status == 1 && $rowReturAlloc > 0) {
+                        $poUpdate["total_retur"] = $newPoRetur;
+                    }
+                    $this->updateRecords($this->tblPoHeader, $poUpdate, $arrParam);
+                }
+            }
+
+            if ($approve_status == 1 && !empty($creditAllocations) && is_array($creditAllocations)) {
+                foreach ($creditAllocations as $ca) {
+                    $idRetur = (int)($ca['id_retur'] ?? 0);
+                    $idPo    = (int)($ca['id_po'] ?? 0);
+                    $nom     = round((float)($ca['nominal'] ?? 0), 2);
+                    if ($idRetur <= 0 || $idPo <= 0 || $nom <= 0) continue;
+
+                    $retRow = $this->db->table('trans_purchase_return_header')->where('id', $idRetur)->get()->getRow();
+                    if (!$retRow || ((float)$retRow->kredit_tersedia - (float)$retRow->kredit_terpakai) < ($nom - 0.01)) {
+                        throw new \Exception("Saldo kredit retur tidak mencukupi.");
                     }
 
-                    $getRemaining =  $this->getDataDetailRemaining($rowData['id_po']);
-                    if (isset($getRemaining)) {
-                        $bayar = $getRemaining->grand_total;
-                    }
-                    else {
-                        $bayar = !empty($rowData['total_bayar']) ? $rowData['total_bayar'] : 0;
-                    }
-                    $diskon = !empty($rowData['diskon']) ? $rowData['diskon'] : 0;
-                    
-                    
-                    $this->updateRecords($this->tblPoHeader, array("status" => $status, "total_payment" => !empty($rowData['total_bayar']) ? $bayar : null , "diskon" => !empty($rowData['diskon']) ? $diskon : null), $arrParam);
+                    $this->db->table('trans_po_pembayaran_retur')->insert([
+                        'id_pembayaran' => $id,
+                        'id_po' => $idPo,
+                        'id_retur' => $idRetur,
+                        'nominal' => $nom,
+                        'active' => 1,
+                        'created_at' => date('Y-m-d H:i:s'),
+                    ]);
+
+                    $this->db->table('trans_purchase_return_header')->where('id', $idRetur)->update([
+                        'kredit_terpakai' => round((float)$retRow->kredit_terpakai + $nom, 2),
+                        'updated_at' => date('Y-m-d H:i:s'),
+                    ]);
                 }
             }
 

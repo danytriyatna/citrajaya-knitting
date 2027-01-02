@@ -109,6 +109,13 @@
           </div>
 
           <hr>
+          <div id="box-kredit-retur" class="alert alert-info py-2 px-3 mb-3 d-none">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <strong><i class="fa fa-undo me-1"></i> Kredit Retur Pembelian Tersedia (Vendor ini)</strong>
+              <span class="small text-muted">Pilih retur untuk dialokasikan ke PO di bawah:</span>
+            </div>
+            <div id="list-kredit-retur" class="table-responsive"></div>
+          </div>
           <div class="row">
             <div id="dt-list-payment" class="table-responsive table-striped"></div>
           </div>
@@ -135,5 +142,5 @@
 
 <?= $this->endSection('content'); ?>
 <?= $this->section('script'); ?>
-<script src="script/app/purchasing/payment/form.js"></script>
+<script src="script/app/purchasing/payment/form.js?v=<?= time() ?>"></script>
 <?= $this->endSection('script'); ?>

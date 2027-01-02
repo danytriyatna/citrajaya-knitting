@@ -8,6 +8,7 @@ let btnSimpan = $('#btn-simpan');
 let btnApprove = $('#btn-approve');
 let inpStatus = $('#status');
 let detailData = $("#data-details").val().replace(/&quot;/ig,'"');
+let creditAllocations = [];
 const regex = /^[0-9]+(\.[0-9]+)?$/; // Hanya angka dan desimal
 if(inpStatus.val() == 0){
     btnSimpan.show()
@@ -158,7 +159,7 @@ let dtListPayment = new Tabulator("#dt-list-payment", {
                 symbol: "Rp",  // Simbol mata uang Rupiah
                 precision: 0,   // Tidak ada desimal
             }},
-        {title:"PAID", field:"grand_total", hozAlign:"right",width:"15%",formatter: "money",
+        {title:"PAID", field:"grand_total", hozAlign:"right",width:"13%",formatter: "money",
             formatterParams: {
                 decimal: ",",
                 thousand: ".",
@@ -166,7 +167,15 @@ let dtListPayment = new Tabulator("#dt-list-payment", {
                 precision: 0,   // Tidak ada desimal
             },
         },
-        {title:"REMAINING", field:"sisa_bayar", hozAlign:"right",width:"15%",formatter: "money",
+        {title:"RETUR", field:"retur_amount", hozAlign:"right",width:"13%",formatter: "money",
+            formatterParams: {
+                decimal: ",",
+                thousand: ".",
+                symbol: "Rp",
+                precision: 0,
+            },
+        },
+        {title:"REMAINING", field:"sisa_bayar", hozAlign:"right",width:"14%",formatter: "money",
             formatterParams: {
                 decimal: ",",
                 thousand: ".",
@@ -232,15 +241,13 @@ function checkRegex(cell) {
             });
         }
 
-        let diskon = 0;
-        if (row.getData().diskon > 0) {
-            diskon = row.getData().diskon;
-        }
+        let diskon = parseFloat(row.getData().diskon) || 0;
+        let returAmt = parseFloat(row.getData().retur_amount) || 0;
+        let totalBayar = parseFloat(row.getData().total_bayar) || 0;
+        let grandTotal = parseFloat(row.getData().grand_total) || 0;
+        let hutang = parseFloat(row.getData().hutang) || 0;
 
-        let remainAmount = row.getData().hutang - diskon - row.getData().grand_total - row.getData().total_bayar;
-        // if (row.getData().grand_total > 0) {
-        //     remainAmount = row.getData().hutang - diskon + row.getData().grand_total - row.getData().total_bayar;
-        // } 
+        let remainAmount = hutang - diskon - grandTotal - returAmt - totalBayar;
         row.update({ sisa_bayar: remainAmount });
 
     } 
@@ -300,12 +307,13 @@ function checkDiskon(cell) {
             });
         }
 
-        let total_bayar = 0;
-        if (row.getData().total_bayar > 0) {
-            total_bayar = row.getData().total_bayar;
-        }
+        let total_bayar = parseFloat(row.getData().total_bayar) || 0;
+        let returAmt = parseFloat(row.getData().retur_amount) || 0;
+        let grandTotal = parseFloat(row.getData().grand_total) || 0;
+        let hutang = parseFloat(row.getData().hutang) || 0;
+        let diskon = parseFloat(row.getData().diskon) || 0;
 
-        let remainAmount = row.getData().hutang - row.getData().diskon - row.getData().grand_total - total_bayar;
+        let remainAmount = hutang - diskon - grandTotal - returAmt - total_bayar;
 
         row.update({ sisa_bayar: remainAmount });
 
@@ -318,6 +326,7 @@ function getDataPayment(){
         id_header = $('#idVendor').val();
         type = "new";
     }
+    creditAllocations = [];
     $.ajax({
         url: `/purchasing/purchase-payment/list-payment?idVendor=${id_header}&type=${type}`,
         type: 'GET',
@@ -336,7 +345,9 @@ function getDataPayment(){
                     timer: 2000
                 });
             }
-           
+            if (type === "new") {
+                loadAvailableCredits($('#idVendor').val(), data.data);
+            }
         },
         error: function(xhr, status, error) {
             console.error('Error fetching data:', error);
@@ -445,8 +456,67 @@ btnApprove.on("click",function(e){
   
 })
 
+function loadAvailableCredits(idVendorEnc, poRows) {
+    const box = $('#box-kredit-retur');
+    const wrap = $('#list-kredit-retur').empty();
+    if (!idVendorEnc || !poRows || poRows.length === 0) {
+        box.addClass('d-none');
+        return;
+    }
+    $.getJSON(`/purchasing/purchase-payment/available-credits?idVendor=${encodeURIComponent(idVendorEnc)}`, function (res) {
+        const list = (res && res.data) ? res.data : [];
+        if (list.length === 0) {
+            box.addClass('d-none');
+            return;
+        }
+        box.removeClass('d-none');
+        const tbl = $('<table class="table table-sm table-bordered bg-white mb-0"><thead><tr><th>No. Retur</th><th>Asal PO</th><th class="text-end">Sisa Kredit</th><th>Alokasi ke PO</th><th class="text-end">Nominal Pakai</th><th class="text-center">Aksi</th></tr></thead><tbody></tbody></table>');
+        const tbody = tbl.find('tbody');
+        list.forEach(cr => {
+            const sisaKredit = parseFloat(cr.sisa_kredit) || 0;
+            const opts = poRows.map(p => `<option value="${p.id_po}">${p.po_no} (Sisa: Rp ${Math.round(p.sisa_bayar || 0).toLocaleString('id-ID')})</option>`).join('');
+            const tr = $(`
+                <tr>
+                    <td><strong>${cr.kode_retur}</strong></td>
+                    <td>${cr.po_no || '-'}</td>
+                    <td class="text-end">Rp ${Math.round(sisaKredit).toLocaleString('id-ID')}</td>
+                    <td><select class="form-select form-select-sm sel-target-po">${opts}</select></td>
+                    <td style="width:140px;"><input type="number" class="form-control form-control-sm text-end inp-alloc-nom" value="${Math.round(sisaKredit)}" max="${sisaKredit}" min="1"></td>
+                    <td class="text-center" style="width:110px;"><button type="button" class="btn btn-xs btn-primary btn-apply-credit">Alokasikan</button></td>
+                </tr>
+            `);
+            tr.find('.btn-apply-credit').on('click', function () {
+                const targetPo = tr.find('.sel-target-po').val();
+                let nom = parseFloat(tr.find('.inp-alloc-nom').val()) || 0;
+                if (nom <= 0 || nom > sisaKredit) {
+                    return Swal.fire({ text: 'Nominal alokasi melebihi sisa kredit.', icon: 'warning', timer: 2000, showConfirmButton: false });
+                }
+                const rowObj = dtListPayment.getRows().find(r => String(r.getData().id_po) === String(targetPo));
+                if (!rowObj) return;
+                const d = rowObj.getData();
+                const curSisa = parseFloat(d.sisa_bayar) || 0;
+                if (nom > curSisa) {
+                    nom = curSisa;
+                }
+                if (nom <= 0) {
+                    return Swal.fire({ text: 'Sisa bayar PO tujuan sudah 0.', icon: 'info', timer: 2000, showConfirmButton: false });
+                }
+                const newRetur = (parseFloat(d.retur_amount) || 0) + nom;
+                const newAlloc = (parseFloat(d.retur_alokasi) || 0) + nom;
+                const newSisa  = Math.max(0, curSisa - nom);
+                rowObj.update({ retur_amount: newRetur, retur_alokasi: newAlloc, sisa_bayar: newSisa });
+                creditAllocations.push({ id_retur: cr.id, id_po: targetPo, nominal: nom });
+                $(this).prop('disabled', true).text('Dialokasikan').removeClass('btn-primary').addClass('btn-success');
+                tr.find('.inp-alloc-nom, .sel-target-po').prop('disabled', true);
+            });
+            tbody.append(tr);
+        });
+        wrap.append(tbl);
+    });
+}
+
 function simpanData(type) {
-    let filteredData = dtListPayment.getData().filter(item => parseFloat(item.total_bayar) > 0);
+    let filteredData = dtListPayment.getData().filter(item => parseFloat(item.total_bayar) > 0 || parseFloat(item.retur_alokasi) > 0);
 
     let totalBayar = filteredData.reduce((sum, item) => {
         let total = parseFloat(item.total_bayar);
@@ -468,6 +538,10 @@ function simpanData(type) {
         let total = parseFloat(item.diskon);
         return sum + (isNaN(total) ? 0 : total);
     }, 0);
+    let totalRetur = filteredData.reduce((sum, item) => {
+        let total = parseFloat(item.retur_amount);
+        return sum + (isNaN(total) ? 0 : total);
+    }, 0);
     
     $.ajax({
         type: 'POST',
@@ -480,10 +554,12 @@ function simpanData(type) {
             totalBayar:totalBayar,
             grandTotal:grandTotal,
             diskon:diskon,
+            totalRetur:totalRetur,
             hutang:hutang,
             sisaBayar:sisaBayar,
             buttonType:type,
             data:dtListPayment.getData(),
+            creditAllocations:JSON.stringify(creditAllocations),
         },
         dataType: "json",
         beforeSend: function () {

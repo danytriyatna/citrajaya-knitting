@@ -100,7 +100,7 @@ class StockOpname extends BaseController
         $this->data['cur_tahun'] = $header ? (int)$header->tahun : (int)date('Y');
         $this->data['cur_tanggal'] = $header ? $header->tanggal : date('Y-m-d');
         $this->data['user_perusahaan'] = (int)(session()->get('id_perusahaan') ?: 1);
-        $this->data['can_approve'] = in_array((int)session()->get('role_id'), [1, 2], true);
+        $this->data['can_approve'] = in_array((int)session()->get('role_id'), [1, 2, 4], true);
 
         return view($this->views . '\stock_opname_form', $this->data);
     }
@@ -265,8 +265,8 @@ class StockOpname extends BaseController
         if (!$this->auth->loggedIn()) {
             return $this->response->setJSON(['status' => false, 'message' => 'Sesi berakhir.']);
         }
-        if (!in_array((int)session()->get('role_id'), [1, 2], true)) {
-            return $this->response->setJSON(['status' => false, 'message' => 'Hanya Superadmin dan Admin Aplikasi yang dapat melakukan Approve Stock Opname.']);
+        if (!in_array((int)session()->get('role_id'), [1, 2, 4], true)) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Hanya Superadmin, Admin Aplikasi, dan Admin Keuangan yang dapat melakukan Approve Stock Opname.']);
         }
 
         $idHeader = (int)$this->request->getPost('id_header');

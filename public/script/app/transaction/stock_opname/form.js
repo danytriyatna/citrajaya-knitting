@@ -46,13 +46,17 @@ $(function () {
     }
 
     function checklistStorageKey() {
-        return `opname_chk_${$('#id_header').val() || 0}_${$('#id_gudang').val() || 0}_${$('#id_jenis_barang').val() || 'all'}`;
+        const idHdr = parseInt($('#id_header').val(), 10) || 0;
+        if (idHdr <= 0) return null;
+        return `opname_chk_${idHdr}_${$('#id_gudang').val() || 0}_${$('#id_jenis_barang').val() || 'all'}`;
     }
 
     function saveChecklistState() {
+        const key = checklistStorageKey();
+        if (!key) return;
         try {
             const unchecked = allItems.filter(it => !it.is_checked).map(itemKey);
-            sessionStorage.setItem(checklistStorageKey(), JSON.stringify({
+            sessionStorage.setItem(key, JSON.stringify({
                 mode: 'unchecked',
                 keys: unchecked
             }));
@@ -60,16 +64,19 @@ $(function () {
     }
 
     function restoreChecklistState() {
+        const key = checklistStorageKey();
         let uncheckedSet = null;
-        try {
-            const raw = sessionStorage.getItem(checklistStorageKey());
-            if (raw) {
-                const parsed = JSON.parse(raw);
-                if (parsed && Array.isArray(parsed.keys)) {
-                    uncheckedSet = new Set(parsed.keys);
+        if (key) {
+            try {
+                const raw = sessionStorage.getItem(key);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && Array.isArray(parsed.keys)) {
+                        uncheckedSet = new Set(parsed.keys);
+                    }
                 }
-            }
-        } catch (e) {}
+            } catch (e) {}
+        }
 
         allItems.forEach(it => {
             it.is_checked = uncheckedSet ? !uncheckedSet.has(itemKey(it)) : true;

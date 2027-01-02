@@ -237,8 +237,9 @@ class BarangMasukModel extends \App\Models\PrModel
         $this->db->transStart();
         try {
             // Validasi Pack penerimaan BTM dengan referensi Transfer/Retur (no_ref_trf):
-            // Pack yang diterima wajib sesuai dengan Pack pada dokumen Transfer/Retur referensinya.
-            if (!empty($data['no_ref_trf']) && !empty($detail) && is_array($detail)) {
+            // Pack yang diterima wajib sesuai dengan Pack pada dokumen Transfer/Retur referensinya,
+            // kecuali untuk Gudang Utama (id_gudang = 1) yang boleh menyusun ulang qty ke Pack lain.
+            if (!empty($data['no_ref_trf']) && (int)($data['id_gudang'] ?? 0) !== 1 && !empty($detail) && is_array($detail)) {
                 $trfHeader = $this->db->table('trans_barang_trf_header')
                     ->select('id, kode_transaksi')
                     ->where('kode_transaksi', trim((string)$data['no_ref_trf']))

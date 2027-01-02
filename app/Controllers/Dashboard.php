@@ -689,6 +689,7 @@ class Dashboard extends BaseController
             array_push($build_array['data'], array(
                 // 'btnInv' => $btnInv,
                 // 'tgl_invoice' => $tgl_invoice,
+                'id_konsumen' => $row->id_konsumen,
                 'nama' => $row->buyer,
                 // 'tgl_jatuh_tempo' => $tgl_jatuh_tempo,
                 'nilai_so' => $row->nilai_so,
@@ -700,6 +701,19 @@ class Dashboard extends BaseController
 
         }
         return $this->response->setJSON($build_array);
+    }
+
+    public function detail_so_piutang()
+    {
+        $idKonsumen = (int)$this->request->getGet('id_konsumen');
+        if ($idKonsumen <= 0) {
+            return $this->response->setJSON(['status' => false, 'data' => []]);
+        }
+        $rows = $this->mdashboard->getDetailSoPiutang($idKonsumen);
+        foreach ($rows as &$r) {
+            $r->tgl_transaksi = !empty($r->tgl_transaksi) ? date('d-m-Y', strtotime($r->tgl_transaksi)) : '-';
+        }
+        return $this->response->setJSON(['status' => true, 'data' => $rows]);
     }
 
     public function lists_po()

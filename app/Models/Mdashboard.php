@@ -202,6 +202,7 @@ class Mdashboard extends Model
     {
         $subQuery = $this->db->table('trans_sales_order abx')
             ->select("
+                bbx.id AS id_konsumen,
                 bbx.nama,
                 SUM(
                     COALESCE((
@@ -319,12 +320,13 @@ class Mdashboard extends Model
             //         abx.uang_dp = 0
             //     )
             // ")
-            ->groupBy('bbx.nama')
+            ->groupBy('bbx.id, bbx.nama')
             ->getCompiledSelect(); // hasilkan subquery sebagai string SQL
 
         $builder = $this->db->table("($subQuery) AS x");
 
         $builder->select("
+            x.id_konsumen,
             x.nama AS buyer,
             x.nilai_so,
             x.nilai_invoice,
@@ -363,10 +365,78 @@ class Mdashboard extends Model
 
     }
 
+    public function getDetailSoPiutang(int $idKonsumen): array
+    {
+        $sql = "
+            SELECT * FROM (
+                SELECT
+                    abx.id,
+                    abx.kode_sales_order,
+                    abx.tgl_transaksi,
+                    COALESCE((
+                        SELECT SUM(tsou.harga_total)
+                        FROM trans_sales_order_ukuran tsou
+                        WHERE tsou.id_sales_order = abx.id
+                        AND (
+                            abx.id NOT IN (
+                                SELECT DISTINCT id_ref
+                                FROM trans_invoice_detail
+                                WHERE tipe_id = 2
+                            )
+                            OR (
+                                (
+                                    SELECT COALESCE(SUM(tidd.grand_total), 0)
+                                    FROM trans_invoice_detail tidd
+                                    WHERE tidd.id_ref = abx.id
+                                      AND tidd.tipe_id = 2
+                                      AND tidd.payment_status = 1
+                                ) < (
+                                    SELECT COALESCE(SUM(tsou2.harga_total), 0)
+                                    FROM trans_sales_order_ukuran tsou2
+                                    WHERE tsou2.id_sales_order = abx.id
+                                )
+                            )
+                        )
+                    ), 0) AS nilai_so,
+                    COALESCE((
+                        SELECT SUM(tid.grand_total)
+                        FROM trans_invoice_detail tid
+                        WHERE tid.id_ref = abx.id AND tid.tipe_id = 2
+                    ), 0) AS nilai_invoice,
+                    (COALESCE(abx.uang_dp, 0) + COALESCE(abx.uang_dp_2, 0)) AS total_down_payment,
+                    COALESCE((
+                        SELECT SUM(tidd.grand_total)
+                        FROM trans_invoice_detail tidd
+                        WHERE tidd.id_ref = abx.id
+                          AND tidd.tipe_id = 2
+                          AND tidd.payment_status = 1
+                    ), 0) AS cr_bayar
+                FROM trans_sales_order abx
+                WHERE abx.active = 1
+                  AND abx.status = 2
+                  AND abx.id_konsumen = ?
+            ) x
+            WHERE x.nilai_so > (x.total_down_payment + x.cr_bayar)
+            ORDER BY x.tgl_transaksi DESC, x.id DESC
+        ";
+
+        $rows = $this->db->query($sql, [$idKonsumen])->getResult();
+        foreach ($rows as &$r) {
+            $nilaiSo      = (float)$r->nilai_so;
+            $nilaiInvoice = (float)$r->nilai_invoice;
+            $pembayaran   = (float)$r->total_down_payment + (float)$r->cr_bayar;
+            $r->pembayaran      = $pembayaran;
+            $r->sisa_tagihan    = $nilaiSo - ($nilaiInvoice + (float)$r->total_down_payment);
+            $r->sisa_pembayaran = $nilaiSo - $pembayaran;
+        }
+        return $rows;
+    }
+
     function getDataInvCntNew($filters = null, $params = null)
     {
         $subQuery = $this->db->table('trans_sales_order abx')
             ->select("
+                bbx.id AS id_konsumen,
                 bbx.nama,
                 SUM(
                     COALESCE((
@@ -465,12 +535,13 @@ class Mdashboard extends Model
                     ), 0)
                 )
             ")
-            ->groupBy('bbx.nama')
+            ->groupBy('bbx.id, bbx.nama')
             ->getCompiledSelect(); // hasilkan subquery sebagai string SQL
 
         $builder = $this->db->table("($subQuery) AS x");
 
         $builder->select("
+            x.id_konsumen,
             x.nama AS buyer,
             x.nilai_so,
             x.nilai_invoice,

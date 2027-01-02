@@ -191,7 +191,16 @@ $(document).ready(function () {
 
             {
 				title: 'NILAI SO', field: 'nilai_so', headerSort:false, sorter: 'string',
-				width: "17%", formatter : "money", formatterParams: idMoneyParams, hozAlign: 'right', cssClass: 'text-end', vertAlign: 'middle', bottomCalcFormatter: 'money', bottomCalcFormatterParams: idMoneyParams, bottomCalc: 'sum',
+				width: "17%", hozAlign: 'right', cssClass: 'text-end', vertAlign: 'middle',
+                formatter: function (cell) {
+                    let val = parseFloat(cell.getValue()) || 0;
+                    let fmt = val.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    return `<span class="text-primary text-decoration-underline" style="cursor:pointer;" title="Klik untuk lihat rincian SO">${fmt}</span>`;
+                },
+                cellClick: function (e, cell) {
+                    openDetailSoPiutang(cell.getRow().getData());
+                },
+                bottomCalcFormatter: 'money', bottomCalcFormatterParams: idMoneyParams, bottomCalc: 'sum',
                 bottomCalcParams: { allRows: true }
 			},
             {
@@ -684,5 +693,45 @@ $(document).ready(function () {
         }
       }
 
-    
+    let dtModalSoPiutang = null;
+    function openDetailSoPiutang(rowData) {
+        if (!rowData || !rowData.id_konsumen) return;
+        $('#txt-modal-so-buyer').text(`Buyer: ${rowData.nama || '-'}`);
+        $('#txt-modal-so-totalnilai').text('Memuat...');
+        $('#txt-modal-so-totalbayar').text('Memuat...');
+        $('#txt-modal-so-totalsisa').text('Memuat...');
+        $('#modal-detail-so-piutang').modal('show');
+
+        $.getJSON(DASH_BASE + 'dashboard/detail_so_piutang', { id_konsumen: rowData.id_konsumen }, function (res) {
+            const list = (res && res.data) ? res.data : [];
+            const fmtRp = (v) => 'Rp ' + (parseFloat(v) || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const totNilai = list.reduce((s, x) => s + (parseFloat(x.nilai_so) || 0), 0);
+            const totBayar = list.reduce((s, x) => s + (parseFloat(x.pembayaran) || 0), 0);
+            const totSisa  = list.reduce((s, x) => s + (parseFloat(x.sisa_pembayaran) || 0), 0);
+
+            $('#txt-modal-so-totalnilai').text(fmtRp(totNilai));
+            $('#txt-modal-so-totalbayar').text(fmtRp(totBayar));
+            $('#txt-modal-so-totalsisa').text(fmtRp(totSisa));
+
+            if (dtModalSoPiutang) {
+                dtModalSoPiutang.destroy();
+            }
+            dtModalSoPiutang = new Tabulator('#tbl-modal-so-piutang', {
+                data: list,
+                layout: 'fitColumns',
+                placeholder: 'Tidak ada rincian SO',
+                maxHeight: 420,
+                columns: [
+                    { title: 'NO. SO', field: 'kode_sales_order', width: '16%', headerSort: false },
+                    { title: 'TGL SO', field: 'tgl_transaksi', width: '12%', hozAlign: 'center', headerHozAlign: 'center', headerSort: false },
+                    { title: 'NILAI SO', field: 'nilai_so', width: '15%', hozAlign: 'right', headerHozAlign: 'right', headerSort: false, formatter: 'money', formatterParams: idMoneyParams, bottomCalc: 'sum', bottomCalcFormatter: 'money', bottomCalcFormatterParams: idMoneyParams },
+                    { title: 'NILAI INVOICE', field: 'nilai_invoice', width: '15%', hozAlign: 'right', headerHozAlign: 'right', headerSort: false, formatter: 'money', formatterParams: idMoneyParams, bottomCalc: 'sum', bottomCalcFormatter: 'money', bottomCalcFormatterParams: idMoneyParams },
+                    { title: 'SISA TAGIHAN', field: 'sisa_tagihan', width: '14%', hozAlign: 'right', headerHozAlign: 'right', headerSort: false, formatter: 'money', formatterParams: idMoneyParams, bottomCalc: 'sum', bottomCalcFormatter: 'money', bottomCalcFormatterParams: idMoneyParams },
+                    { title: 'PEMBAYARAN', field: 'pembayaran', width: '14%', hozAlign: 'right', headerHozAlign: 'right', headerSort: false, formatter: 'money', formatterParams: idMoneyParams, bottomCalc: 'sum', bottomCalcFormatter: 'money', bottomCalcFormatterParams: idMoneyParams },
+                    { title: 'SISA PEMBAYARAN', field: 'sisa_pembayaran', width: '14%', hozAlign: 'right', headerHozAlign: 'right', headerSort: false, formatter: 'money', formatterParams: idMoneyParams, bottomCalc: 'sum', bottomCalcFormatter: 'money', bottomCalcFormatterParams: idMoneyParams },
+                ]
+            });
+        });
+    }
+
 });

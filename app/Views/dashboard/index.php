@@ -618,6 +618,54 @@
     </div>
   </div>
 </div>
+
+<div id="modal-detail-so-piutang" class="modal fade" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable" role="document">
+    <div class="modal-content">
+      <div class="modal-header bg-light">
+        <div>
+          <h5 class="modal-title f-w-700">Rincian Sales Order Piutang</h5>
+          <small class="text-muted" id="txt-modal-so-buyer">-</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-3">
+        <div class="row g-2 mb-3">
+          <div class="col-md-4">
+            <div class="card border mb-0">
+              <div class="card-body p-2 text-center">
+                <span class="text-muted small d-block">Total Nilai SO</span>
+                <span class="fs-5 fw-bold text-dark" id="txt-modal-so-totalnilai">Rp 0</span>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="card border mb-0">
+              <div class="card-body p-2 text-center">
+                <span class="text-muted small d-block">Total Pembayaran (DP + CR)</span>
+                <span class="fs-5 fw-bold text-success" id="txt-modal-so-totalbayar">Rp 0</span>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="card border border-warning mb-0 bg-warning-subtle">
+              <div class="card-body p-2 text-center">
+                <span class="text-muted small d-block">Total Sisa Pembayaran</span>
+                <span class="fs-5 fw-bold text-danger" id="txt-modal-so-totalsisa">Rp 0</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="table-responsive">
+          <div id="tbl-modal-so-piutang"></div>
+        </div>
+      </div>
+      <div class="modal-footer bg-light py-2">
+        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Tutup</button>
+      </div>
+    </div>
+  </div>
+</div>
 <?= $this->endSection('modal') ?>
 
 

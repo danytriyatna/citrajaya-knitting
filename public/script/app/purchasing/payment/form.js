@@ -489,18 +489,22 @@ function loadAvailableCredits(idVendorEnc, poRows) {
                     <td>${cr.po_no || '-'}</td>
                     <td class="text-end">Rp ${Math.round(sisaKredit).toLocaleString('id-ID')}</td>
                     <td><select class="form-select form-select-sm sel-target-po">${opts}</select></td>
-                    <td style="width:140px;"><input type="number" class="form-control form-control-sm text-end inp-alloc-nom" value="${Math.round(sisaKredit)}" max="${sisaKredit}" min="1"></td>
+                    <td style="width:140px;"><input type="number" class="form-control form-control-sm text-end inp-alloc-nom" value="${Math.floor(sisaKredit)}" max="${sisaKredit}" min="1" step="any"></td>
                     <td class="text-center" style="width:110px;"><button type="button" class="btn btn-xs btn-primary btn-apply-credit">Alokasikan</button></td>
                 </tr>
             `);
             tr.find('.btn-apply-credit').on('click', function () {
+                const btn = $(this);
                 const targetPo = tr.find('.sel-target-po').val();
                 let nom = parseFloat(tr.find('.inp-alloc-nom').val()) || 0;
-                if (nom <= 0 || nom > sisaKredit) {
-                    return Swal.fire({ text: 'Nominal alokasi melebihi sisa kredit.', icon: 'warning', timer: 2000, showConfirmButton: false });
+                if (nom <= 0 || nom > sisaKredit + 0.01) {
+                    return Swal.fire({ text: 'Nominal alokasi tidak valid atau melebihi sisa kredit.', icon: 'warning', timer: 2000, showConfirmButton: false });
                 }
-                const rowObj = dtListPayment.getRows().find(r => String(r.getData().id_po) === String(targetPo));
-                if (!rowObj) return;
+                const allRows = dtListPayment.getRows();
+                const rowObj = allRows.find(r => String(r.getData().id_po) === String(targetPo));
+                if (!rowObj) {
+                    return Swal.fire({ text: 'Baris PO tujuan tidak ditemukan pada tabel pembayaran.', icon: 'error', timer: 2000, showConfirmButton: false });
+                }
                 const d = rowObj.getData();
                 const curSisa = parseFloat(d.sisa_bayar) || 0;
                 if (nom > curSisa) {
@@ -512,10 +516,27 @@ function loadAvailableCredits(idVendorEnc, poRows) {
                 const newRetur = (parseFloat(d.retur_amount) || 0) + nom;
                 const newAlloc = (parseFloat(d.retur_alokasi) || 0) + nom;
                 const newSisa  = Math.max(0, curSisa - nom);
-                rowObj.update({ retur_amount: newRetur, retur_alokasi: newAlloc, sisa_bayar: newSisa });
+
+                const applyResult = rowObj.update({ retur_amount: newRetur, retur_alokasi: newAlloc, sisa_bayar: newSisa });
+                const finishUpdate = () => {
+                    if (typeof rowObj.reformat === 'function') rowObj.reformat();
+                    dtListPayment.redraw(true);
+                };
+                if (applyResult && typeof applyResult.then === 'function') {
+                    applyResult.then(finishUpdate);
+                } else {
+                    finishUpdate();
+                }
+
                 creditAllocations.push({ id_retur: cr.id, id_po: targetPo, nominal: nom });
-                $(this).prop('disabled', true).text('Dialokasikan').removeClass('btn-primary').addClass('btn-success');
+                btn.prop('disabled', true).text('Dialokasikan').removeClass('btn-primary').addClass('btn-success');
                 tr.find('.inp-alloc-nom, .sel-target-po').prop('disabled', true);
+                Swal.fire({
+                    text: `Kredit retur Rp ${Math.round(nom).toLocaleString('id-ID')} berhasil dialokasikan ke ${d.po_no}.`,
+                    icon: 'success',
+                    timer: 1800,
+                    showConfirmButton: false
+                });
             });
             tbody.append(tr);
         });

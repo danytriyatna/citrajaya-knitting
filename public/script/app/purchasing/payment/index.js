@@ -22,7 +22,7 @@ $(document).ready(function () {
 			}, 
 
             {
-				title: 'PO AMOUNT', field: 'hutang', headerSort:false, sorter: 'string', hozAlign:"right",
+				title: 'PO AMOUNT', field: 'hutang', headerSort:false, sorter: 'string', hozAlign:"right", headerHozAlign:"right",
 				width: "10%", formatter : "money",
                 formatterParams: {
                     decimal: ",",
@@ -33,7 +33,7 @@ $(document).ready(function () {
 			},
 
             {
-				title: 'REMAIN AMOUNT', field: 'sisa_bayar', headerSort:false, sorter: 'string', hozAlign:"right",
+				title: 'REMAIN AMOUNT', field: 'sisa_bayar', headerSort:false, sorter: 'string', hozAlign:"right", headerHozAlign:"right",
 				width: "13%", formatter : "money",
                 formatterParams: {
                     decimal: ",",
@@ -44,7 +44,7 @@ $(document).ready(function () {
 			},
 
             {
-				title: 'DISCOUNT', field: 'diskon', headerSort:false, sorter: 'string', hozAlign:"right",
+				title: 'DISCOUNT', field: 'diskon', headerSort:false, sorter: 'string', hozAlign:"right", headerHozAlign:"right",
 				width: "10%", formatter : "money",
                 formatterParams: {
                     decimal: ",",
@@ -55,7 +55,7 @@ $(document).ready(function () {
 			},
 
             {
-				title: 'PAYMENT', field: 'total_bayar', headerSort:false, sorter: 'string', hozAlign:"right",
+				title: 'PAYMENT', field: 'total_bayar', headerSort:false, sorter: 'string', hozAlign:"right", headerHozAlign:"right",
 				width: "10%", formatter : "money",
                 formatterParams: {
                     decimal: ",",
@@ -67,7 +67,7 @@ $(document).ready(function () {
 
             {
 				title: 'PAYMENT STATUS', field: 'status', formatter : "html", align: "center", headerSort:false,
-                width: "15%",hozAlign:"center",
+                width: "15%",hozAlign:"center", headerHozAlign:"center",
 			},
 				
         ],

@@ -140,18 +140,18 @@ let dtListPayment = new Tabulator("#dt-list-payment", {
         {field:"qty_receive", visible:false},
         {field:"qty", visible:false},
         {title:"ID PO", field:"id_po", visible:false},
-        {title:"PO NO.", field:"po_no", width:"10%"},
-        {title:"PO DATE", field:"po_date", hozAlign:"center",width:"8%"},
-        {title:"DUE DATE", field:"do_date", hozAlign:"center",width:"8%"},
-        {title:"QTY STATUS", field:"qty_status", hozAlign:"center",width:"8%"},
-        {title:"PO AMOUNT", field:"hutang", hozAlign:"right",width:"11%",formatter: "money",
+        {title:"PO NO.", field:"po_no", hozAlign:"left", headerHozAlign:"left", width:"10%"},
+        {title:"PO DATE", field:"po_date", hozAlign:"center", headerHozAlign:"center", width:"8%"},
+        {title:"DUE DATE", field:"do_date", hozAlign:"center", headerHozAlign:"center", width:"8%"},
+        {title:"QTY STATUS", field:"qty_status", hozAlign:"center", headerHozAlign:"center", width:"8%"},
+        {title:"PO AMOUNT", field:"hutang", hozAlign:"right", headerHozAlign:"right", width:"11%",formatter: "money",
             formatterParams: {
                 decimal: ",",
                 thousand: ".",
                 symbol: "Rp",  // Simbol mata uang Rupiah
                 precision: 0,   // Tidak ada desimal
             }},
-        {title:"DISCOUNT", field:"diskon", hozAlign:"right",width:"9%",formatter: "money",
+        {title:"DISCOUNT", field:"diskon", hozAlign:"right", headerHozAlign:"right", width:"9%",formatter: "money",
             editor:"number",cellEdited: checkDiskon,
             formatterParams: {
                 decimal: ",",
@@ -159,7 +159,7 @@ let dtListPayment = new Tabulator("#dt-list-payment", {
                 symbol: "Rp",  // Simbol mata uang Rupiah
                 precision: 0,   // Tidak ada desimal
             }},
-        {title:"PAID", field:"grand_total", hozAlign:"right",width:"10%",formatter: "money",
+        {title:"PAID", field:"grand_total", hozAlign:"right", headerHozAlign:"right", width:"10%",formatter: "money",
             formatterParams: {
                 decimal: ",",
                 thousand: ".",
@@ -167,7 +167,7 @@ let dtListPayment = new Tabulator("#dt-list-payment", {
                 precision: 0,   // Tidak ada desimal
             },
         },
-        {title:"RETUR", field:"retur_amount", hozAlign:"right",width:"11%",formatter: "money",
+        {title:"RETUR", field:"retur_amount", hozAlign:"right", headerHozAlign:"right", width:"11%",formatter: "money",
             formatterParams: {
                 decimal: ",",
                 thousand: ".",
@@ -175,7 +175,7 @@ let dtListPayment = new Tabulator("#dt-list-payment", {
                 precision: 0,
             },
         },
-        {title:"REMAINING", field:"sisa_bayar", hozAlign:"right",width:"12%",formatter: "money",
+        {title:"REMAINING", field:"sisa_bayar", hozAlign:"right", headerHozAlign:"right", width:"12%",formatter: "money",
             formatterParams: {
                 decimal: ",",
                 thousand: ".",
@@ -183,7 +183,7 @@ let dtListPayment = new Tabulator("#dt-list-payment", {
                 precision: 0,   // Tidak ada desimal
             },
         },
-        {title:"PAYMENT", field:"total_bayar", hozAlign:"right",width:"13%",formatter: "money",
+        {title:"PAYMENT", field:"total_bayar", hozAlign:"right", headerHozAlign:"right", width:"13%",formatter: "money",
             editor:"number",cellEdited: checkRegex,
             formatterParams: {
                 decimal: ",",

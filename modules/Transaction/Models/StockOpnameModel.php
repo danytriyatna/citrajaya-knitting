@@ -411,4 +411,23 @@ class StockOpnameModel extends \App\Models\PrModel
             'posted_count' => $postedCount,
         ];
     }
+
+    public function getPrintDetails(int $idHeader): array
+    {
+        return $this->db->query("
+            SELECT d.id_barang, b.kode_barang, b.nama_barang,
+                   COALESCE(NULLIF(TRIM(d.lot_no), ''), '-') AS lot_no,
+                   d.pack_id, COALESCE(rp.pack_name, CAST(d.pack_id AS TEXT)) AS pack_name,
+                   COALESCE(rs.nama_satuan, 'KG') AS nama_satuan,
+                   d.qty_sistem, d.qty_fisik, d.selisih, d.keterangan
+            FROM trans_stock_opname_detail d
+            INNER JOIN ref_barang b ON b.id = d.id_barang
+            LEFT JOIN ref_pack rp ON rp.id = d.pack_id
+            LEFT JOIN ref_satuan rs ON rs.id = b.id_satuan
+            WHERE d.id_header = ?
+              AND d.active = 1
+              AND ABS(d.selisih) > 0.001
+            ORDER BY b.kode_barang ASC, d.lot_no ASC, d.pack_id ASC
+        ", [$idHeader])->getResult();
+    }
 }

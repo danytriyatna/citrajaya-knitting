@@ -115,6 +115,7 @@ $routes->group('trans/stock-opname', ['namespace' => 'Modules\Transaction\Contro
   $routes->post('save-header', 'StockOpname::saveHeader');
   $routes->post('approve', 'StockOpname::approve');
   $routes->post('cancel', 'StockOpname::cancel');
+  $routes->get('print/(:any)', 'StockOpname::print/$1');
   $routes->get('delete/(:any)', 'StockOpname::delete/$1');
 });
 

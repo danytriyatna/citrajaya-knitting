@@ -57,7 +57,13 @@ class StockOpname extends BaseController
                     'onclick' => "return confirm('Hapus draft Stock Opname ini?')",
                 ];
             }
-            $btnAction = btn_action_group($idEnc, $atr_edit, $atr_del, null);
+            $atr_print = [
+                'title' => 'Cetak',
+                'url' => $this->urlv . '/print/',
+                'class' => '',
+                'target' => '_blank',
+            ];
+            $btnAction = btn_action_group($idEnc, $atr_edit, $atr_del, $atr_print);
             $statusHtml = ((int)$row->status === 1)
                 ? '<span class="badge bg-success">Approved</span>'
                 : '<span class="badge bg-warning text-dark">Draft</span>';
@@ -236,6 +242,7 @@ class StockOpname extends BaseController
                 'id_header' => $idHeader,
                 'kode_opname' => $kode,
                 'redirect_url' => base_url('trans/stock-opname/form/' . encrypt($idHeader)),
+                'print_url' => base_url('trans/stock-opname/print/' . encrypt($idHeader)),
                 'message' => "Draft {$kode} berhasil disimpan.",
             ]);
         }
@@ -256,6 +263,7 @@ class StockOpname extends BaseController
             'id_header' => $idHeader,
             'kode_opname' => $hdr->kode_opname,
             'redirect_url' => base_url('trans/stock-opname/form/' . encrypt($idHeader)),
+            'print_url' => base_url('trans/stock-opname/print/' . encrypt($idHeader)),
             'message' => "Draft {$hdr->kode_opname} berhasil disimpan.",
         ]);
     }
@@ -287,6 +295,35 @@ class StockOpname extends BaseController
                 'message' => $e->getMessage(),
             ]);
         }
+    }
+
+    public function print($idEnc = null)
+    {
+        if (!$this->auth->loggedIn()) {
+            return redirect()->to('/auth/login');
+        }
+        $id = !empty($idEnc) ? (int)decrypt($idEnc) : 0;
+        if ($id <= 0) {
+            return redirect()->to('/trans/stock-opname');
+        }
+
+        $hdr = $this->mOpname->getData($id);
+        if (!$hdr || (int)$hdr->active !== 1) {
+            return redirect()->to('/trans/stock-opname');
+        }
+
+        $details = $this->mOpname->getPrintDetails($id);
+        $this->data['header']  = $hdr;
+        $this->data['details'] = $details;
+
+        $html = view($this->views . '\stock_opname_print', $this->data);
+
+        $dompdf = new \Dompdf\Dompdf();
+        $dompdf->setPaper('A4', 'portrait');
+        $dompdf->loadHtml($html);
+        $dompdf->render();
+        $dompdf->stream("stock_opname_{$hdr->kode_opname}.pdf", ['Attachment' => false]);
+        exit;
     }
 
     public function cancel()

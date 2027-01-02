@@ -238,6 +238,7 @@ $(function () {
             if (res.status) {
                 if (res.id_header) $('#id_header').val(res.id_header);
                 if (res.kode_opname) $('#kode-opname-badge').text(res.kode_opname);
+                if (res.print_url) $('#btn-print-opname').attr('href', res.print_url).removeClass('d-none');
                 $('#btn-approve-opname').removeClass('d-none');
                 $('#autosave-status').removeClass('bg-warning text-dark bg-danger text-white').addClass('bg-success text-white').text('Draft Tersimpan');
                 Swal.fire('Tersimpan', res.message || 'Draft berhasil disimpan.', 'success').then(() => {

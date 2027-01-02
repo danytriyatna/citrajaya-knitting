@@ -216,7 +216,7 @@ $(function () {
 
     $('#btn-save-draft').on('click', async function () {
         const btn = $(this).prop('disabled', true);
-        const wasNew = (parseInt($('#id_header').val(), 10) || 0) <= 0;
+        const isAddPage = window.location.pathname.indexOf('/trans/stock-opname/form/') === -1;
         const keys = Object.keys(pendingItems);
 
         try {
@@ -238,7 +238,7 @@ $(function () {
             if (res.status) {
                 $('#autosave-status').removeClass('bg-warning text-dark bg-danger text-white').addClass('bg-success text-white').text('Draft Tersimpan');
                 Swal.fire('Tersimpan', res.message || 'Draft berhasil disimpan.', 'success').then(() => {
-                    if (wasNew && res.redirect_url) {
+                    if (isAddPage && res.redirect_url) {
                         window.location.href = res.redirect_url;
                     }
                 });

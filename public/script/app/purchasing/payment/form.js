@@ -140,18 +140,18 @@ let dtListPayment = new Tabulator("#dt-list-payment", {
         {field:"qty_receive", visible:false},
         {field:"qty", visible:false},
         {title:"ID PO", field:"id_po", visible:false},
-        {title:"PO NO.", field:"po_no", width:"15%"},
-        {title:"PO DATE", field:"po_date", hozAlign:"center",width:"20%"},
-        {title:"DUE DATE", field:"do_date", hozAlign:"center",width:"20%"},
-        {title:"PO QTY STATUS", field:"qty_status", hozAlign:"center",width:"20%"},
-        {title:"PO AMOUNT", field:"hutang", hozAlign:"right",width:"15%",formatter: "money",
+        {title:"PO NO.", field:"po_no", width:"10%"},
+        {title:"PO DATE", field:"po_date", hozAlign:"center",width:"8%"},
+        {title:"DUE DATE", field:"do_date", hozAlign:"center",width:"8%"},
+        {title:"QTY STATUS", field:"qty_status", hozAlign:"center",width:"8%"},
+        {title:"PO AMOUNT", field:"hutang", hozAlign:"right",width:"11%",formatter: "money",
             formatterParams: {
                 decimal: ",",
                 thousand: ".",
                 symbol: "Rp",  // Simbol mata uang Rupiah
                 precision: 0,   // Tidak ada desimal
             }},
-        {title:"DISCOUNT", field:"diskon", hozAlign:"right",width:"15%",formatter: "money",
+        {title:"DISCOUNT", field:"diskon", hozAlign:"right",width:"9%",formatter: "money",
             editor:"number",cellEdited: checkDiskon,
             formatterParams: {
                 decimal: ",",
@@ -159,7 +159,7 @@ let dtListPayment = new Tabulator("#dt-list-payment", {
                 symbol: "Rp",  // Simbol mata uang Rupiah
                 precision: 0,   // Tidak ada desimal
             }},
-        {title:"PAID", field:"grand_total", hozAlign:"right",width:"13%",formatter: "money",
+        {title:"PAID", field:"grand_total", hozAlign:"right",width:"10%",formatter: "money",
             formatterParams: {
                 decimal: ",",
                 thousand: ".",
@@ -167,7 +167,7 @@ let dtListPayment = new Tabulator("#dt-list-payment", {
                 precision: 0,   // Tidak ada desimal
             },
         },
-        {title:"RETUR", field:"retur_amount", hozAlign:"right",width:"13%",formatter: "money",
+        {title:"RETUR", field:"retur_amount", hozAlign:"right",width:"11%",formatter: "money",
             formatterParams: {
                 decimal: ",",
                 thousand: ".",
@@ -175,7 +175,7 @@ let dtListPayment = new Tabulator("#dt-list-payment", {
                 precision: 0,
             },
         },
-        {title:"REMAINING", field:"sisa_bayar", hozAlign:"right",width:"14%",formatter: "money",
+        {title:"REMAINING", field:"sisa_bayar", hozAlign:"right",width:"12%",formatter: "money",
             formatterParams: {
                 decimal: ",",
                 thousand: ".",
@@ -183,7 +183,7 @@ let dtListPayment = new Tabulator("#dt-list-payment", {
                 precision: 0,   // Tidak ada desimal
             },
         },
-        {title:"PAYMENT", field:"total_bayar", hozAlign:"right",width:"15%",formatter: "money",
+        {title:"PAYMENT", field:"total_bayar", hozAlign:"right",width:"13%",formatter: "money",
             editor:"number",cellEdited: checkRegex,
             formatterParams: {
                 decimal: ",",
@@ -480,9 +480,14 @@ function loadAvailableCredits(idVendorEnc, poRows) {
         });
         const tbl = $('<table class="table table-sm table-bordered bg-white mb-0"><thead><tr><th>No. Retur</th><th>Asal PO</th><th class="text-end">Sisa Kredit</th><th>Alokasi ke PO</th><th class="text-end">Nominal Pakai</th><th class="text-center">Aksi</th></tr></thead><tbody></tbody></table>');
         const tbody = tbl.find('tbody');
+        const allocablePos = poRows.filter(p => Math.floor(parseFloat(p.sisa_bayar) || 0) > 0);
+        if (allocablePos.length === 0) {
+            box.addClass('d-none');
+            return;
+        }
         list.forEach(cr => {
             const sisaKredit = parseFloat(cr.sisa_kredit) || 0;
-            const opts = poRows.map(p => `<option value="${p.id_po}">${p.po_no} (Sisa: Rp ${Math.round(p.sisa_bayar || 0).toLocaleString('id-ID')})</option>`).join('');
+            const opts = allocablePos.map(p => `<option value="${p.id_po}">${p.po_no} (Sisa: Rp ${Math.round(p.sisa_bayar || 0).toLocaleString('id-ID')})</option>`).join('');
             const tr = $(`
                 <tr>
                     <td><strong>${cr.kode_retur}</strong></td>
@@ -507,6 +512,9 @@ function loadAvailableCredits(idVendorEnc, poRows) {
                 }
                 const d = allData[targetIdx];
                 const curSisa = parseFloat(d.sisa_bayar) || 0;
+                if (curSisa < 1) {
+                    return Swal.fire({ text: 'Sisa bayar PO tujuan sudah 0.', icon: 'info', timer: 2000, showConfirmButton: false });
+                }
                 if (nom > curSisa) {
                     nom = curSisa;
                 }

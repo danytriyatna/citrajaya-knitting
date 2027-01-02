@@ -18,7 +18,7 @@ class StockOpnameModel extends \App\Models\PrModel
 
     public function generete_kode(): string
     {
-        $prefix = "ADJ" . date("ym");
+        $prefix = "SOP" . date("ym");
         $row = $this->db->query("
             SELECT kode_opname
             FROM trans_stock_opname_header

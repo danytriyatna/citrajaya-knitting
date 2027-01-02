@@ -22,10 +22,14 @@ class LaporanStockCardModel extends \App\Models\PrModel
 
     function getTahun()
     {
-        $builder = $this->db->table("ref_tahun");
-        $builder->select("*");
-        $this->_data = $builder->get()->getResult();
-        return $this->_data;
+        return $this->db->query(
+            "SELECT tahun FROM (
+                SELECT tahun FROM ref_tahun
+                UNION
+                SELECT DISTINCT year AS tahun FROM trans_barang_history WHERE year >= 2023 AND year <= EXTRACT(YEAR FROM CURRENT_DATE)::int
+            ) t
+            ORDER BY tahun ASC"
+        )->getResult();
     }
     function getBulan()
     {

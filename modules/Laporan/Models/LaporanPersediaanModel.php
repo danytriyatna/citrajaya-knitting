@@ -741,10 +741,31 @@ class LaporanPersediaanModel extends \App\Models\PrModel
 
     function getTahun()
     {
-        $builder = $this->db->table("ref_tahun");
-        $builder->select("*");
-        $this->_data = $builder->get()->getResult();
-        return $this->_data;
+        return $this->db->query(
+            "SELECT tahun FROM (
+                SELECT tahun FROM ref_tahun
+                UNION
+                SELECT DISTINCT year AS tahun FROM trans_barang_history WHERE year >= 2023 AND year <= EXTRACT(YEAR FROM CURRENT_DATE)::int
+            ) t
+            ORDER BY tahun ASC"
+        )->getResult();
+    }
+
+    private function ensureTahunExists(int $tahun): void
+    {
+        if ($tahun < 2023) {
+            return;
+        }
+        $exists = $this->db->table('ref_tahun')->where('tahun', $tahun)->countAllResults();
+        if ($exists === 0) {
+            $maxRow = $this->db->query("SELECT COALESCE(MAX(id), 0) AS max_id FROM ref_tahun")->getRow();
+            $nextId = ((int)($maxRow->max_id ?? 0)) + 1;
+            $this->db->table('ref_tahun')->insert([
+                'id' => $nextId,
+                'tahun' => $tahun,
+            ]);
+            $this->db->query("SELECT setval(pg_get_serial_sequence('ref_tahun', 'id'), GREATEST((SELECT MAX(id) FROM ref_tahun), 1))");
+        }
     }
     function getBulan()
     {
@@ -1457,6 +1478,7 @@ class LaporanPersediaanModel extends \App\Models\PrModel
                 }
             }
         }
+        $this->ensureTahunExists((int)$nextYear);
         return true;
     }
 

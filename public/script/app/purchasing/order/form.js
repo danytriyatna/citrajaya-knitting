@@ -218,6 +218,22 @@ dtListVendor.on("rowClick", function(e, row){
     inpVendor.val(namaVendor);
     inpIdVendor.val(idVendor);
     $("#modal-vendor").modal("hide");
+
+    if (idVendor) {
+        $.getJSON(`/purchasing/purchase-payment/available-credits?idVendor=${encodeURIComponent(idVendor)}`, function (res) {
+            const list = (res && res.data) ? res.data : [];
+            if (list.length > 0) {
+                const totalKredit = list.reduce((sum, item) => sum + (parseFloat(item.sisa_kredit) || 0), 0);
+                const detailList = list.map(cr => `<li><b>${cr.kode_retur}</b> (Asal PO: ${cr.po_no || '-'}) — Rp ${Math.round(parseFloat(cr.sisa_kredit) || 0).toLocaleString('id-ID')}</li>`).join('');
+                Swal.fire({
+                    title: 'Tersedia Kredit Retur Pembelian!',
+                    html: `Vendor <b>${namaVendor}</b> memiliki kredit retur sebesar <b>Rp ${Math.round(totalKredit).toLocaleString('id-ID')}</b>:<ul class="text-start mt-2 mb-2">${detailList}</ul><small class="text-muted">Kredit ini dapat dialokasikan di menu Purchase Payment jika ingin memotong tagihan.</small>`,
+                    icon: 'info',
+                    confirmButtonText: 'Mengerti'
+                });
+            }
+        });
+    }
 });
 
 spanVendor.click(function () {

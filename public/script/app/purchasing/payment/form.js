@@ -470,6 +470,14 @@ function loadAvailableCredits(idVendorEnc, poRows) {
             return;
         }
         box.removeClass('d-none');
+        const totalKredit = list.reduce((sum, item) => sum + (parseFloat(item.sisa_kredit) || 0), 0);
+        const detailList = list.map(cr => `<li><b>${cr.kode_retur}</b> (Asal PO: ${cr.po_no || '-'}) — Rp ${Math.round(parseFloat(cr.sisa_kredit) || 0).toLocaleString('id-ID')}</li>`).join('');
+        Swal.fire({
+            title: 'Tersedia Kredit Retur Pembelian!',
+            html: `Vendor ini memiliki kredit retur sebesar <b>Rp ${Math.round(totalKredit).toLocaleString('id-ID')}</b>:<ul class="text-start mt-2 mb-2">${detailList}</ul><small class="text-muted">Klik tombol <b>Alokasikan</b> pada panel Kredit Retur di bawah jika ingin memotong tagihan PO, atau abaikan jika tidak digunakan sekarang.</small>`,
+            icon: 'info',
+            confirmButtonText: 'Mengerti'
+        });
         const tbl = $('<table class="table table-sm table-bordered bg-white mb-0"><thead><tr><th>No. Retur</th><th>Asal PO</th><th class="text-end">Sisa Kredit</th><th>Alokasi ke PO</th><th class="text-end">Nominal Pakai</th><th class="text-center">Aksi</th></tr></thead><tbody></tbody></table>');
         const tbody = tbl.find('tbody');
         list.forEach(cr => {

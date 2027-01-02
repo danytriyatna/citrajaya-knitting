@@ -117,8 +117,9 @@ class PurchaseOrder extends BaseController
           "date_exc" => $row->date_exc,
           "qty" => $this->formatAngka($row->qty_payment) . "/" . $this->formatAngka($row->qty),
           "total" => $row->total,
+          "total_retur" => (double)($row->total_retur ?? 0),
           "total_payment" => $row->total_payment,
-          "sisa" => (double)$row->total -  (double)$row->total_payment,
+          "sisa" => (double)$row->total - (double)$row->total_payment - (double)($row->total_retur ?? 0),
           "status" => $status,
           "approve_status" => $approve_status
         )

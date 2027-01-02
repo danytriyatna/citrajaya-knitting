@@ -44,7 +44,7 @@ class PurchaseModel extends \App\Models\PrModel
                         inner join trans_receive_header trh on trh.id = CAST(trd.id_header AS INTEGER)
                         WHERE CAST(trh.id_po AS INTEGER) = uk.id 
                         AND trh.status = 1
-                    ), 0) as qty_payment, uk.total_payment, uk.approve_status, uk.keterangan");
+                    ), 0) as qty_payment, uk.total_payment, COALESCE(uk.total_retur, 0) as total_retur, uk.approve_status, uk.keterangan");
 
         if (!empty($params['isReceive']) && $params['isReceive']) {
             $builder->groupStart();

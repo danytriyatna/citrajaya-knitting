@@ -43,6 +43,17 @@ $(document).ready(function () {
 			},
 
             {
+				title: 'RETUR', field: 'total_retur', headerSort:false, sorter: 'string', hozAlign:"right",
+				width: "10%", formatter : "money",
+                formatterParams: {
+                    decimal: ",",
+                    thousand: ".",
+                    symbol: "Rp",
+                    precision: 0,
+                },
+			},
+
+            {
 				title: 'PAYMENT', field: 'total_payment', headerSort:false, sorter: 'string',
 				width: "10%", formatter: "money",
                 formatterParams: {

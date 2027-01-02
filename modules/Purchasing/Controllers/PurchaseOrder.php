@@ -85,11 +85,20 @@ class PurchaseOrder extends BaseController
       if ($atr_edit || $atr_other)
         $btnAction = btn_action_group($id, $atr_edit, $atr_del, $atr_other);
 
+      $currentApproveStatus = (int)$row->approve_status;
+      if ($currentApproveStatus === 1 || $currentApproveStatus === 2) {
+        $evalStatus = $this->mPO->evaluateAndSyncClosedStatus($row->id);
+        if ($evalStatus !== null) {
+          $currentApproveStatus = $evalStatus;
+        }
+      }
 
+      if ($currentApproveStatus === 1) {
+        $btnAction .= " <button type='button' class='btn btn-xs btn-dark close-po mt-1' data-id='{$id}' data-po='" . htmlspecialchars((string)$row->po_no, ENT_QUOTES) . "' title='Tutup / Close Purchase Order'><i class='fa fa-lock'></i> Close</button>";
+      } else if ($currentApproveStatus === 2) {
+        $btnAction .= " <button type='button' class='btn btn-xs btn-outline-success open-po mt-1' data-id='{$id}' data-po='" . htmlspecialchars((string)$row->po_no, ENT_QUOTES) . "' title='Buka kembali Purchase Order'><i class='fa fa-unlock'></i> Buka</button>";
+      }
 
-
-      // $aktif =  ($row->active) ? "<a href='javascript:void(0)' class='atr_active' data-item-active='utilitas/users/deactivate/".$id."' data-confirm-message='Anda yakin ingin menonaktifkan user ini?'><i class='fa fa-check text-success'>&nbsp;</i></a>" :
-      //                            "<a href='javascript:void(0)' class='atr_active' data-item-active='utilitas/users/activate/".$id."' data-confirm-message='Anda yakin ingin mengaktifkan user ini?'><i class='fa fa-times text-danger'>&nbsp;</i></a>";
       $status = "";
       if ($row->status == 0) {
         $status = "<span class='badge bg-secondary'>Menunggu<br>Pembayaran</span>";
@@ -99,8 +108,10 @@ class PurchaseOrder extends BaseController
         $status = "<span class='badge bg-success'>Dibayar Penuh</span>";
       }
       $approve_status = "";
-      if ($row->approve_status == 1) {
+      if ($currentApproveStatus == 1) {
         $approve_status = "<span class='badge bg-info'>APPROVED</span>";
+      } else if ($currentApproveStatus == 2) {
+        $approve_status = "<span class='badge bg-dark'>CLOSED</span>";
       } else {
         $approve_status = "<span class='badge bg-warning'>DRAFT</span>";
       } 
@@ -591,5 +602,36 @@ class PurchaseOrder extends BaseController
         ob_end_clean();
         $writer->save('php://output'); // download file 
         exit;
+    }
+
+    public function set_status()
+    {
+        if (!$this->auth->loggedIn()) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Unauthorized']);
+        }
+        $idEnc = $this->request->getPost('id');
+        $newStatus = (int)$this->request->getPost('status');
+        $id = decrypt($idEnc);
+        if (empty($id) || !in_array($newStatus, [1, 2], true)) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Parameter Purchase Order tidak valid']);
+        }
+
+        $po = $this->mPO->getData($id);
+        if (!$po) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Data Purchase Order tidak ditemukan']);
+        }
+
+        if ((int)$po->approve_status === 0 && $newStatus === 2) {
+            return $this->response->setJSON(['status' => false, 'message' => 'Purchase Order Draft tidak dapat langsung di-Close. Mohon Approve terlebih dahulu.']);
+        }
+
+        $this->mPO->updateRecord('trans_po_header', ['approve_status' => $newStatus, 'status_manual' => 1], 'id', $id);
+        $statusLabel = $newStatus === 2 ? 'Closed' : 'Approved (Open)';
+        $this->mcommon->setLog($this->auth->getUserId(), $this->MOD_ALIAS, $id, "Update Status PO ke {$statusLabel}");
+
+        return $this->response->setJSON([
+            'status' => true,
+            'message' => "Purchase Order {$po->po_no} berhasil diubah status menjadi {$statusLabel}."
+        ]);
     }
 }

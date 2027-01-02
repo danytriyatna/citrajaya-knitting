@@ -85,5 +85,5 @@
 
 <?= $this->endSection('content'); ?>
 <?= $this->section('script'); ?>
-<script src="script/app/purchasing/order/index.js"></script>
+<script src="script/app/purchasing/order/index.js?v=<?= time() ?>"></script>
 <?= $this->endSection('script'); ?>

@@ -183,8 +183,60 @@ $(document).ready(function () {
 
         else {
             let url = "/purchasing/purchase-order/print_excel_lists/" + from_date + "/" + to_date;
-            window.open(url, '_blank');
+            window.open(url, "_blank");
         }
+    });
+
+    $(document).on("click", ".close-po", function () {
+        let id = $(this).data("id");
+        let poNo = $(this).data("po") || "";
+        Swal.fire({
+            title: "Tutup Purchase Order?",
+            html: `Apakah Anda yakin ingin menutup <b>${poNo}</b>?<br><small class="text-muted">PO yang ditutup tidak akan tampil lagi di referensi Receive Item maupun Purchase Payment.</small>`,
+            icon: "warning",
+            showCancelButton: true,
+            confirmButtonColor: "#212529",
+            cancelButtonColor: "#6c757d",
+            confirmButtonText: '<i class="fa fa-lock"></i> Ya, Tutup PO!',
+            cancelButtonText: "Batal"
+        }).then((result) => {
+            if (result.isConfirmed) {
+                $.post("/purchasing/purchase-order/set-status", { id: id, status: 2 }, function (res) {
+                    if (res.status) {
+                        Swal.fire({ icon: "success", title: "Berhasil", text: res.message, timer: 1500, showConfirmButton: false });
+                        dtList.setData();
+                    } else {
+                        Swal.fire("Gagal", res.message || "Gagal mengubah status PO", "error");
+                    }
+                }, "json").fail(() => Swal.fire("Error", "Terjadi kesalahan sistem", "error"));
+            }
+        });
+    });
+
+    $(document).on("click", ".open-po", function () {
+        let id = $(this).data("id");
+        let poNo = $(this).data("po") || "";
+        Swal.fire({
+            title: "Buka Kembali Purchase Order?",
+            html: `Apakah Anda ingin membuka kembali <b>${poNo}</b>?<br><small class="text-muted">Status PO akan kembali menjadi Approved dan tampil di referensi.</small>`,
+            icon: "question",
+            showCancelButton: true,
+            confirmButtonColor: "#198754",
+            cancelButtonColor: "#6c757d",
+            confirmButtonText: '<i class="fa fa-unlock"></i> Ya, Buka PO!',
+            cancelButtonText: "Batal"
+        }).then((result) => {
+            if (result.isConfirmed) {
+                $.post("/purchasing/purchase-order/set-status", { id: id, status: 1 }, function (res) {
+                    if (res.status) {
+                        Swal.fire({ icon: "success", title: "Berhasil", text: res.message, timer: 1500, showConfirmButton: false });
+                        dtList.setData();
+                    } else {
+                        Swal.fire("Gagal", res.message || "Gagal mengubah status PO", "error");
+                    }
+                }, "json").fail(() => Swal.fire("Error", "Terjadi kesalahan sistem", "error"));
+            }
+        });
     });
 
     function parseDate(str) {

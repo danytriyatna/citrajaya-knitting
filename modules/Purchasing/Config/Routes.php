@@ -5,6 +5,7 @@ $routes->group('purchasing/purchase-order', ['namespace' => 'Modules\Purchasing\
   $routes->get('print/(:any)', 'PurchaseOrder::print/$1');
   $routes->post('list', 'PurchaseOrder::lists');
   $routes->post('save', 'PurchaseOrder::save');
+  $routes->post('set-status', 'PurchaseOrder::set_status');
   $routes->get('form', 'PurchaseOrder::form');
   $routes->get('form/(:any)', 'PurchaseOrder::form/$1');
   $routes->get('check-unit-price', 'PurchaseOrder::checkUnitPrice');

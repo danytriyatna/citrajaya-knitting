@@ -300,4 +300,54 @@ class PurchaseModel extends \App\Models\PrModel
 
         return $this->_data;
     }
+
+    public function evaluateAndSyncClosedStatus($id_po)
+    {
+        if (empty($id_po)) return null;
+        $idPo = (int)$id_po;
+
+        $po = $this->db->table($this->table)->where('id', $idPo)->where('active', 1)->get()->getRow();
+        if (!$po || (int)$po->approve_status === 0) {
+            return null;
+        }
+        if (isset($po->status_manual) && (int)$po->status_manual === 1) {
+            return (int)$po->approve_status;
+        }
+
+        $stmtPo = $this->db->query("
+            SELECT COALESCE(SUM(qty), 0) AS qty_po, COALESCE(SUM(grand_price), 0) AS total_po
+            FROM trans_po_detail
+            WHERE CAST(id_header AS INTEGER) = {$idPo}
+        ")->getRow();
+
+        $qtyPo = (float)($stmtPo->qty_po ?? 0);
+        $totalPo = (float)($stmtPo->total_po ?? 0);
+
+        $stmtRec = $this->db->query("
+            SELECT COALESCE(SUM(trd.qty), 0) AS qty_receive
+            FROM trans_receive_detail trd
+            INNER JOIN trans_receive_header trh ON trh.id = CAST(trd.id_header AS INTEGER)
+            WHERE CAST(trh.id_po AS INTEGER) = {$idPo} AND trh.status = 1
+        ")->getRow();
+        $qtyReceive = (float)($stmtRec->qty_receive ?? 0);
+
+        $totalPaid  = (float)($po->total_payment ?? 0);
+        $totalRetur = (float)($po->total_retur ?? 0);
+        $sisaBayar  = round($totalPo - $totalPaid - $totalRetur, 2);
+
+        $isQtyComplete     = ($qtyPo > 0 && $qtyReceive >= $qtyPo);
+        $isPaymentComplete = ($totalPo > 0 && $sisaBayar <= 0);
+
+        if ((int)$po->approve_status === 1 && $isQtyComplete && $isPaymentComplete) {
+            $this->db->table($this->table)->where('id', $idPo)->update(['approve_status' => 2]);
+            return 2;
+        }
+
+        if ((int)$po->approve_status === 2 && (!$isQtyComplete || !$isPaymentComplete)) {
+            $this->db->table($this->table)->where('id', $idPo)->update(['approve_status' => 1]);
+            return 1;
+        }
+
+        return (int)$po->approve_status;
+    }
 }

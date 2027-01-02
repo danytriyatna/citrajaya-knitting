@@ -40,7 +40,7 @@ class StockOpnameModel extends \App\Models\PrModel
         $builder = $this->db->table($this->table . " h");
         $builder->select("
             h.id, h.kode_opname, h.tanggal, h.bulan, h.tahun, h.id_gudang, h.id_jenis_barang,
-            h.keterangan, h.status, h.created_at, h.approved_at,
+            h.keterangan, h.status, h.active, h.created_at, h.approved_at,
             COALESCE(rg.nama_gudang, '-') AS nama_gudang,
             COALESCE(rjb.nama_jenis_barang, 'Semua Jenis Barang') AS nama_jenis_barang,
             COALESCE((

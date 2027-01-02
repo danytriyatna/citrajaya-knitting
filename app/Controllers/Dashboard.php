@@ -768,6 +768,8 @@ class Dashboard extends BaseController
             array_push($build_array['data'], array(
                 // 'btnPo' => $btnPo,
                 // 'po_date' => $po_date,
+                'id_vendor' => $row->id_vendor,
+                'po_date_exp_raw' => $row->po_date_exp,
                 'nama' => $row->nama_vendor,
                 "po_date_exp" => !empty($row->po_date_exp) ? fdate_eng_to_ind($row->po_date_exp) : null,
                 'total_bayar' => $row->total_bayar,
@@ -779,6 +781,21 @@ class Dashboard extends BaseController
         }
         
         return $this->response->setJSON($build_array);
+    }
+
+    public function detail_po_hutang()
+    {
+        $idVendor  = (int)$this->request->getGet('id_vendor');
+        $poDateExp = $this->request->getGet('po_date_exp');
+        if ($idVendor <= 0) {
+            return $this->response->setJSON(['status' => false, 'data' => []]);
+        }
+        $rows = $this->mdashboard->getDetailPoHutang($idVendor, !empty($poDateExp) ? $poDateExp : null);
+        foreach ($rows as &$r) {
+            $r->po_date     = !empty($r->po_date) ? date('d-m-Y', strtotime($r->po_date)) : '-';
+            $r->po_date_exp = !empty($r->po_date_exp) ? date('d-m-Y', strtotime($r->po_date_exp)) : '-';
+        }
+        return $this->response->setJSON(['status' => true, 'data' => $rows]);
     }
 
     public function lists_laba()

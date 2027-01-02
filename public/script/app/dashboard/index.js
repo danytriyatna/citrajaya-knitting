@@ -279,8 +279,15 @@ $(document).ready(function () {
 			// }, 
 				
 			{
-				title: 'SUPPLIER', field: 'nama', headerSort:false, sorter: 'string', formatter : "textarea",
-				width: "25%"
+				title: 'SUPPLIER', field: 'nama', headerSort:false, sorter: 'string',
+				width: "25%",
+                formatter: function (cell) {
+                    let val = cell.getValue() || '-';
+                    return `<span class="text-primary text-decoration-underline" style="cursor:pointer;" title="Klik untuk lihat rincian PO">${val}</span>`;
+                },
+                cellClick: function (e, cell) {
+                    openDetailPoHutang(cell.getRow().getData());
+                }
 			}, 
 			{
 				title: 'JATUH TEMPO', field: 'po_date_exp', headerSort:false, sorter: 'string', formatter : "textarea",
@@ -729,6 +736,51 @@ $(document).ready(function () {
                     { title: 'SISA TAGIHAN', field: 'sisa_tagihan', width: '14%', hozAlign: 'right', headerHozAlign: 'right', headerSort: false, formatter: 'money', formatterParams: idMoneyParams, bottomCalc: 'sum', bottomCalcFormatter: 'money', bottomCalcFormatterParams: idMoneyParams },
                     { title: 'PEMBAYARAN', field: 'pembayaran', width: '14%', hozAlign: 'right', headerHozAlign: 'right', headerSort: false, formatter: 'money', formatterParams: idMoneyParams, bottomCalc: 'sum', bottomCalcFormatter: 'money', bottomCalcFormatterParams: idMoneyParams },
                     { title: 'SISA PEMBAYARAN', field: 'sisa_pembayaran', width: '14%', hozAlign: 'right', headerHozAlign: 'right', headerSort: false, formatter: 'money', formatterParams: idMoneyParams, bottomCalc: 'sum', bottomCalcFormatter: 'money', bottomCalcFormatterParams: idMoneyParams },
+                ]
+            });
+        });
+    }
+
+    let dtModalPoHutang = null;
+    function openDetailPoHutang(rowData) {
+        if (!rowData || !rowData.id_vendor) return;
+        let expTxt = rowData.po_date_exp ? ` | Jatuh Tempo: ${rowData.po_date_exp}` : '';
+        $('#txt-modal-po-supplier').text(`Supplier: ${rowData.nama || '-'}${expTxt}`);
+        $('#txt-modal-po-totalnilai').text('Memuat...');
+        $('#txt-modal-po-totalbayar').text('Memuat...');
+        $('#txt-modal-po-totalsisa').text('Memuat...');
+        $('#modal-detail-po-hutang').modal('show');
+
+        $.getJSON(DASH_BASE + 'dashboard/detail_po_hutang', {
+            id_vendor: rowData.id_vendor,
+            po_date_exp: rowData.po_date_exp_raw || ''
+        }, function (res) {
+            const list = (res && res.data) ? res.data : [];
+            const fmtRp = (v) => 'Rp ' + (parseFloat(v) || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const totNilai = list.reduce((s, x) => s + (parseFloat(x.total_bayar) || 0), 0);
+            const totBayar = list.reduce((s, x) => s + (parseFloat(x.dibayar) || 0), 0);
+            const totSisa  = list.reduce((s, x) => s + (parseFloat(x.sisa_bayar) || 0), 0);
+
+            $('#txt-modal-po-totalnilai').text(fmtRp(totNilai));
+            $('#txt-modal-po-totalbayar').text(fmtRp(totBayar));
+            $('#txt-modal-po-totalsisa').text(fmtRp(totSisa));
+
+            if (dtModalPoHutang) {
+                dtModalPoHutang.destroy();
+            }
+            dtModalPoHutang = new Tabulator('#tbl-modal-po-hutang', {
+                data: list,
+                layout: 'fitColumns',
+                placeholder: 'Tidak ada rincian PO',
+                maxHeight: 420,
+                columns: [
+                    { title: 'NO. PO', field: 'po_no', width: '16%', headerSort: false },
+                    { title: 'TGL PO', field: 'po_date', width: '13%', hozAlign: 'center', headerHozAlign: 'center', headerSort: false },
+                    { title: 'JATUH TEMPO', field: 'po_date_exp', width: '13%', hozAlign: 'center', headerHozAlign: 'center', headerSort: false },
+                    { title: 'NILAI PO', field: 'total_bayar', width: '15%', hozAlign: 'right', headerHozAlign: 'right', headerSort: false, formatter: 'money', formatterParams: idMoneyParams, bottomCalc: 'sum', bottomCalcFormatter: 'money', bottomCalcFormatterParams: idMoneyParams },
+                    { title: 'RETUR', field: 'total_retur', width: '13%', hozAlign: 'right', headerHozAlign: 'right', headerSort: false, formatter: 'money', formatterParams: idMoneyParams, bottomCalc: 'sum', bottomCalcFormatter: 'money', bottomCalcFormatterParams: idMoneyParams },
+                    { title: 'PEMBAYARAN', field: 'dibayar', width: '15%', hozAlign: 'right', headerHozAlign: 'right', headerSort: false, formatter: 'money', formatterParams: idMoneyParams, bottomCalc: 'sum', bottomCalcFormatter: 'money', bottomCalcFormatterParams: idMoneyParams },
+                    { title: 'SISA', field: 'sisa_bayar', width: '15%', hozAlign: 'right', headerHozAlign: 'right', headerSort: false, formatter: 'money', formatterParams: idMoneyParams, bottomCalc: 'sum', bottomCalcFormatter: 'money', bottomCalcFormatterParams: idMoneyParams },
                 ]
             });
         });

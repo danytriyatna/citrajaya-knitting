@@ -833,6 +833,53 @@ class Mdashboard extends Model
 
     }
 
+    public function getDetailPoHutang(int $idVendor, ?string $poDateExp = null): array
+    {
+        $params = [$idVendor];
+        $expClause = "AND ph.po_date_exp IS NULL";
+        if (!empty($poDateExp)) {
+            $expClause = "AND ph.po_date_exp = ?";
+            $params[] = $poDateExp;
+        }
+
+        $sql = "
+            SELECT
+                ph.id,
+                ph.po_no,
+                ph.po_date,
+                ph.po_date_exp,
+                ph.total::numeric AS total_bayar,
+                COALESCE(ph.total_retur, 0)::numeric AS total_retur,
+                COALESCE((
+                    SELECT SUM(tpo.total_bayar::numeric) + SUM(tpo.diskon::numeric)
+                    FROM trans_po_pembayaran_detail tpo
+                    WHERE tpo.id_po = ph.id
+                ), 0) AS dibayar
+            FROM trans_po_header ph
+            WHERE ph.active = 1
+              AND ph.approve_status = 1
+              AND ph.id_vendor = ?
+              {$expClause}
+              AND (
+                  FLOOR(ph.total) > COALESCE((
+                      SELECT SUM(tpo.total_bayar) + SUM(tpo.diskon)
+                      FROM trans_po_pembayaran_detail tpo
+                      WHERE tpo.id_po = ph.id
+                  ), 0)
+                  OR FLOOR(ph.total) > ph.total_payment
+              )
+            ORDER BY ph.po_date DESC, ph.id DESC
+        ";
+
+        $rows = $this->db->query($sql, $params)->getResult();
+        foreach ($rows as &$r) {
+            $totalPo = (float)$r->total_bayar;
+            $dibayar = (float)$r->dibayar;
+            $r->sisa_bayar = $totalPo - $dibayar;
+        }
+        return $rows;
+    }
+
     function getDataPoCntNew($filters = null, $params = null)
     {
         $builderPoFiltered = $this->db->table('trans_po_header ph')
